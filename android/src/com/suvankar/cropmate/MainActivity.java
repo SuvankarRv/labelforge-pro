@@ -238,14 +238,18 @@ public class MainActivity extends Activity {
                 if (res.hasApkUpdate) {
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Update your app — v" + res.apkVersionName)
-                            .setMessage(res.releaseNotes + "\n\nTap Update Now to download the latest CropMate APK.")
+                            .setMessage(res.detailsText + "\n\nTap Update Now to download the latest CropMate APK.")
                             .setPositiveButton("Update Now", (d, w) -> openExternal(res.apkUrl))
                             .setNegativeButton("Later", null)
                             .show();
                 } else if (res.hasWebUpdate && showDialogOnWebUpdate) {
                     webView.clearCache(true);
                     webView.reload();
-                    Toast.makeText(MainActivity.this, "CropMate updated to v" + res.webVersion, Toast.LENGTH_LONG).show();
+                    new AlertDialog.Builder(MainActivity.this)
+                            .setTitle("What's New in CropMate v" + res.webVersion)
+                            .setMessage(res.detailsText)
+                            .setPositiveButton("Got it", null)
+                            .show();
                 }
             });
         }).start();

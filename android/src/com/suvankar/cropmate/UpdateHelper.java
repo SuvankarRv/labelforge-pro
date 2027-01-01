@@ -21,7 +21,7 @@ public class UpdateHelper {
     public static final String SITE_URL = "https://suvankarrv.github.io/labelforge-pro/";
     public static final String VERSION_URL = "https://suvankarrv.github.io/labelforge-pro/version.json";
     public static final String DEFAULT_APK_URL = "https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk";
-    public static final int CURRENT_APK_VERSION_CODE = 1;
+    public static final int CURRENT_APK_VERSION_CODE = 2;
 
     public static final String PREFS_NAME = "cropmate_prefs";
     public static final String KEY_LAST_WEB_VERSION = "last_web_version";
@@ -39,16 +39,19 @@ public class UpdateHelper {
         public final String apkVersionName;
         public final String apkUrl;
         public final String releaseNotes;
+        public final String detailsText;
         public final boolean hasApkUpdate;
         public final boolean hasWebUpdate;
 
         public UpdateResult(String webVersion, int apkVersionCode, String apkVersionName,
-                            String apkUrl, String releaseNotes, boolean hasApkUpdate, boolean hasWebUpdate) {
+                            String apkUrl, String releaseNotes, String detailsText,
+                            boolean hasApkUpdate, boolean hasWebUpdate) {
             this.webVersion = webVersion;
             this.apkVersionCode = apkVersionCode;
             this.apkVersionName = apkVersionName;
             this.apkUrl = apkUrl;
             this.releaseNotes = releaseNotes;
+            this.detailsText = detailsText;
             this.hasApkUpdate = hasApkUpdate;
             this.hasWebUpdate = hasWebUpdate;
         }
@@ -77,6 +80,37 @@ public class UpdateHelper {
         }
     }
 
+    private static String formatChangelogDetails(JSONObject json, String fallbackNotes) {
+        try {
+            org.json.JSONArray cl = json.optJSONArray("changelog");
+            if (cl == null || cl.length() == 0) return fallbackNotes;
+            JSONObject latest = cl.optJSONObject(0);
+            if (latest == null) return fallbackNotes;
+            StringBuilder out = new StringBuilder();
+            org.json.JSONArray added = latest.optJSONArray("added");
+            if (added != null && added.length() > 0) {
+                out.append("What's New:\n");
+                for (int i = 0; i < Math.min(4, added.length()); i++) {
+                    String s = added.optString(i, "").trim();
+                    if (!s.isEmpty()) out.append("- ").append(s).append("\n");
+                }
+            }
+            org.json.JSONArray fixed = latest.optJSONArray("fixed");
+            if (fixed != null && fixed.length() > 0) {
+                if (out.length() > 0) out.append("\n");
+                out.append("What's Fixed:\n");
+                for (int i = 0; i < Math.min(4, fixed.length()); i++) {
+                    String s = fixed.optString(i, "").trim();
+                    if (!s.isEmpty()) out.append("- ").append(s).append("\n");
+                }
+            }
+            String built = out.toString().trim();
+            return built.isEmpty() ? fallbackNotes : built;
+        } catch (Exception e) {
+            return fallbackNotes;
+        }
+    }
+
     public static UpdateResult checkForUpdates(Context ctx, boolean sendNotifications) {
         HttpURLConnection conn = null;
         try {
@@ -100,6 +134,7 @@ public class UpdateHelper {
             String apkName = json.optString("apkVersionName", webVersion);
             String apkUrl = json.optString("apkUrl", DEFAULT_APK_URL);
             String notes = json.optString("releaseNotes", "New features and improvements are ready.");
+            String detailsText = formatChangelogDetails(json, notes);
 
             SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             String lastWeb = prefs.getString(KEY_LAST_WEB_VERSION, "");
@@ -119,7 +154,7 @@ public class UpdateHelper {
                             ctx,
                             NOTIF_ID_APK_UPDATE,
                             "Update your app — CropMate v" + apkName,
-                            notes,
+                            detailsText,
                             apkUrl,
                             true
                     );
@@ -128,15 +163,15 @@ public class UpdateHelper {
                     showUpdateNotification(
                             ctx,
                             NOTIF_ID_WEB_UPDATE,
-                            "Update your app — CropMate v" + webVersion,
-                            notes + " Open CropMate to use the latest features.",
+                            "CropMate Updated — v" + webVersion,
+                            detailsText,
                             null,
                             false
                     );
                 }
             }
 
-            return new UpdateResult(webVersion, apkCode, apkName, apkUrl, notes, hasApkUpdate, hasWebUpdate);
+            return new UpdateResult(webVersion, apkCode, apkName, apkUrl, notes, detailsText, hasApkUpdate, hasWebUpdate);
         } catch (Exception ignored) {
             return null;
         } finally {

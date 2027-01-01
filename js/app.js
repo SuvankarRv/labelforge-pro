@@ -59,6 +59,8 @@
   let cropDrawer = null;
   let activePrintUrl = null;
   let opSeq = 0;
+  let liveWebVersion = '4.7';
+  let liveChangelogData = null;
 
   const $ = id => document.getElementById(id);
 
@@ -106,13 +108,19 @@
     bar.style.width = `${Math.max(4, Math.min(100, Math.round(pct * 100)))}%`;
   }
 
+  function renderVersionPill() {
+    $('toolTitle').innerHTML = `CropMate <span class="ver-pill" id="versionPill" title="Click to see What's New &amp; Bug Fixes">v${escapeHtml(liveWebVersion)} · Open Source</span>`;
+    const pill = $('versionPill');
+    if (pill) pill.addEventListener('click', () => openChangelogModal());
+  }
+
   function syncUiFromOpts() {
     document.documentElement.setAttribute('data-theme', opts.theme);
     document.body.setAttribute('data-market', opts.toolMode);
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.6 · Open Source</span>';
+    renderVersionPill();
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -868,6 +876,94 @@
   bindEvents();
   updateStatsAndButtons();
 
+  // Live version.json sync + What's New & What's Fixed changelog modal
+  const SEEN_VERSION_KEY = 'cropmate_seen_web_version';
+  let upgradePopupShown = false;
+
+  function renderChangelogEntries(entries, limit) {
+    const slice = Array.isArray(entries) ? (limit ? entries.slice(0, limit) : entries) : [];
+    if (!slice.length) return '<div class="empty-hint">No release notes available yet.</div>';
+    return slice.map((item, idx) => {
+      const added = Array.isArray(item.added) ? item.added.filter(Boolean) : [];
+      const fixed = Array.isArray(item.fixed) ? item.fixed.filter(Boolean) : [];
+      const addedHtml = added.length
+        ? `<div class="cl-group-title new">What's New</div><ul class="cl-ul">${added.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+        : '';
+      const fixedHtml = fixed.length
+        ? `<div class="cl-group-title fix">What's Fixed</div><ul class="cl-ul">${fixed.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+        : '';
+      return `
+        <div class="cl-entry${idx === 0 ? ' latest' : ''}">
+          <div class="cl-head">
+            <span class="cl-ver">Version ${escapeHtml(item.version || '')}${idx === 0 ? ' (Latest)' : ''}</span>
+            <span class="cl-date">${escapeHtml(item.date || '')}</span>
+          </div>
+          ${addedHtml}
+          ${fixedHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openChangelogModal() {
+    if (liveChangelogData) {
+      $('changelogModalTitle').textContent = `What's New & Fixed — CropMate v${liveWebVersion}`;
+      $('changelogModalBody').innerHTML = renderChangelogEntries(liveChangelogData.changelog, 0);
+    }
+    openModal('changelogModal');
+  }
+
+  const openClFromAbout = $('openChangelogFromAboutBtn');
+  if (openClFromAbout) {
+    openClFromAbout.addEventListener('click', () => {
+      closeModal('aboutModal');
+      openChangelogModal();
+    });
+  }
+  const clGotItBtn = $('changelogGotItBtn');
+  if (clGotItBtn) {
+    clGotItBtn.addEventListener('click', () => {
+      try { localStorage.setItem(SEEN_VERSION_KEY, liveWebVersion); } catch {}
+      closeModal('changelogModal');
+    });
+  }
+
+  async function syncVersionManifest() {
+    if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
+    try {
+      const resp = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      if (!data || !data.webVersion) return;
+
+      liveChangelogData = data;
+      liveWebVersion = String(data.webVersion);
+      renderVersionPill();
+
+      const aboutVer = $('aboutVersionLine');
+      if (aboutVer) aboutVer.textContent = `Open-Source Smart Shipping Label Studio · Version ${liveWebVersion}`;
+      const apkVer = data.apkVersionName ? `v${data.apkVersionName} APK` : 'APK';
+      const aboutAndroid = $('aboutAndroidMeta');
+      if (aboutAndroid) aboutAndroid.textContent = `Same features · Native PDF save & print · Automatic update alerts (${apkVer})`;
+      const popupApk = $('popupApkMeta');
+      if (popupApk) popupApk.textContent = `${apkVer} · Free & Open Source · Auto-Updating`;
+      const aboutPreview = $('aboutChangelogPreview');
+      if (aboutPreview) aboutPreview.innerHTML = renderChangelogEntries(data.changelog, 1);
+      const clBody = $('changelogModalBody');
+      if (clBody) clBody.innerHTML = renderChangelogEntries(data.changelog, 0);
+
+      let lastSeen = '';
+      try { lastSeen = localStorage.getItem(SEEN_VERSION_KEY) || ''; } catch {}
+      if (lastSeen && lastSeen !== liveWebVersion) {
+        upgradePopupShown = true;
+        closeModal('mobileAppModal');
+        openChangelogModal();
+      } else if (!lastSeen) {
+        try { localStorage.setItem(SEEN_VERSION_KEY, liveWebVersion); } catch {}
+      }
+    } catch {}
+  }
+
   // PWA install prompt & Mobile App download popup
   let deferredInstallPrompt = null;
   const installBtn = $('installAppBtn');
@@ -889,14 +985,14 @@
         toast('Mobile app popup hidden. You can still use Android App in the header.');
       });
     }
-    // Gentle popup for website visitors (desktop & mobile web), never shown inside APK
+    // Gentle popup for website visitors (desktop & mobile web), never shown inside APK or over What's New popup
     try {
       if (!localStorage.getItem(MOBILE_POPUP_KEY) && (location.protocol === 'https:' || location.protocol === 'http:')) {
         setTimeout(() => {
-          if (!document.querySelector('.modal-backdrop.open')) {
+          if (!upgradePopupShown && !document.querySelector('.modal-backdrop.open')) {
             openModal('mobileAppModal');
           }
-        }, 450);
+        }, 550);
       }
     } catch {}
   }
@@ -922,6 +1018,8 @@
     if (installBtn) installBtn.style.display = 'none';
     if (popupInstallBtn) popupInstallBtn.style.display = 'none';
   });
+
+  syncVersionManifest();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     window.addEventListener('load', () => {

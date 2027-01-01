@@ -8,7 +8,7 @@
   <link rel="apple-touch-icon" href="assets/icon.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#db2777" />
-  <link rel="stylesheet" href="styles.css?v=4.6" />
+  <link rel="stylesheet" href="styles.css?v=4.7" />
 </head>
 <body data-market="meesho">
   <!-- Ambient 3D floating orbs -->
@@ -23,7 +23,7 @@
     <div class="brand">
       <div class="brand-logo-wrap"><div class="brand-logo"><img src="assets/icon.png" alt="CropMate logo" /></div></div>
       <div>
-        <h1 id="toolTitle">CropMate <span class="ver-pill">v4.6 · Open Source</span></h1>
+        <h1 id="toolTitle">CropMate <span class="ver-pill" id="versionPill" title="Click to see What's New &amp; Bug Fixes">v4.7 · Open Source</span></h1>
         <small id="toolSubtitle">Meesho Label Cropper · Auto-crop, bold SKU caption &amp; direct print</small>
       </div>
     </div>
@@ -551,7 +551,7 @@
             <div class="about-logo-badge"><img src="assets/logo-full.png" alt="CropMate logo" /></div>
             <div>
               <h4>CropMate</h4>
-              <p>Open-Source Smart Shipping Label Studio · Version 4.6</p>
+              <p id="aboutVersionLine">Open-Source Smart Shipping Label Studio · Version 4.7</p>
               <div class="about-tags">
                 <span class="about-tag">MIT License</span>
                 <span class="about-tag">100% Client-Side</span>
@@ -573,11 +573,17 @@
             <div style="width:40px;height:40px;border-radius:10px;background:#fff;padding:3px;flex-shrink:0;box-shadow:0 3px 10px rgba(15,23,42,0.12);"><img src="assets/icon.png" alt="CropMate Android" style="width:100%;height:100%;object-fit:contain;display:block;" /></div>
             <div>
               <strong style="font-size:0.88rem;color:var(--text);display:block;">Available on Android</strong>
-              <span style="font-size:0.76rem;color:var(--muted);">Same features · Native PDF save &amp; print · Automatic update alerts (v1.0.0 APK)</span>
+              <span id="aboutAndroidMeta" style="font-size:0.76rem;color:var(--muted);">Same features · Native PDF save &amp; print · Automatic update alerts (v1.1.0 APK)</span>
             </div>
           </div>
           <a class="btn btn-success btn-sm" href="https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk" target="_blank" rel="noopener" style="text-decoration:none;white-space:nowrap;">Download APK</a>
         </div>
+
+        <div class="about-section-title" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>What's New &amp; Bug Fixes</span>
+          <button type="button" class="link-muted-btn" id="openChangelogFromAboutBtn" style="font-size:0.72rem;">Open Release History</button>
+        </div>
+        <div id="aboutChangelogPreview" class="changelog-list" style="margin-bottom:0.85rem;"></div>
 
         <div class="about-section-title">How to Use</div>
         <div class="about-grid">
@@ -701,7 +707,7 @@ SOFTWARE.</pre>
           <div class="mobile-app-icon"><img src="assets/icon.png" alt="CropMate Android App icon" /></div>
           <div>
             <strong style="font-size:1rem;display:block;">CropMate for Android</strong>
-            <span style="font-size:0.78rem;color:var(--muted);">v1.0.0 APK · Free &amp; Open Source · Auto-Updating</span>
+            <span id="popupApkMeta" style="font-size:0.78rem;color:var(--muted);">v1.1.0 APK · Free &amp; Open Source · Auto-Updating</span>
           </div>
         </div>
         <p style="margin:0;font-size:0.84rem;color:var(--text);line-height:1.45;">
@@ -728,6 +734,24 @@ SOFTWARE.</pre>
     </div>
   </div>
 
+  <!-- What's New & What's Fixed (Changelog) Modal — synced live from version.json -->
+  <div class="modal-backdrop" id="changelogModal" role="dialog" aria-modal="true" aria-labelledby="changelogModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="changelogModalTitle">What's New &amp; What's Fixed</h3>
+        <button class="btn btn-secondary btn-sm" data-close="changelogModal">Close</button>
+      </div>
+      <div class="modal-body">
+        <div id="changelogModalBody" class="changelog-list">
+          <div class="empty-hint">Loading release notes...</div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="changelogGotItBtn">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Hidden iframe for direct native printing without popup blockers -->
   <iframe id="printFrame" title="Direct print frame"></iframe>
 
@@ -739,11 +763,11 @@ SOFTWARE.</pre>
   <script src="vendor/qrcode.js"></script>
 
   <!-- App Modules -->
-  <script src="js/detect.js?v=4.6"></script>
-  <script src="js/caption.js?v=4.6"></script>
-  <script src="js/engine.js?v=4.6"></script>
-  <script src="js/grid.js?v=4.6"></script>
-  <script src="js/app.js?v=4.6"></script>
+  <script src="js/detect.js?v=4.7"></script>
+  <script src="js/caption.js?v=4.7"></script>
+  <script src="js/engine.js?v=4.7"></script>
+  <script src="js/grid.js?v=4.7"></script>
+  <script src="js/app.js?v=4.7"></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "5e17c1dfff0148c7aa85878171f12065"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

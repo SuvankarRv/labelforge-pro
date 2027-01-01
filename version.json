@@ -1,7 +1,67 @@
 {
-  "webVersion": "4.6",
-  "apkVersionCode": 1,
-  "apkVersionName": "1.0.0",
+  "webVersion": "4.7",
+  "releaseDate": "2027-01-01",
+  "apkVersionCode": 2,
+  "apkVersionName": "1.1.0",
   "apkUrl": "https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk",
-  "releaseNotes": "Faster live updates (Network-First cache), instant mobile app popup, and Available on Android section inside About."
+  "releaseNotes": "Automatic version sync plus What's New & What's Fixed changelog on both website and Android app.",
+  "changelog": [
+    {
+      "version": "4.7",
+      "date": "2027-01-01",
+      "added": [
+        "Live version sync from version.json across both the website and Android app",
+        "Automatic What's New & What's Fixed popup when a new version or bug fix ships",
+        "Full Release History section inside About & Guide and clickable header version badge",
+        "Android app notifications and update dialogs now display What's New & What's Fixed details"
+      ],
+      "fixed": [
+        "Version labels stay consistent automatically without manual edits in multiple files",
+        "Upgrading users clearly see what changed after every website or app update"
+      ]
+    },
+    {
+      "version": "4.6",
+      "date": "2027-01-01",
+      "added": [
+        "Network-First service worker so website updates appear instantly",
+        "Available on Android badge and APK download card inside About & Guide"
+      ],
+      "fixed": [
+        "Mobile app download popup no longer blocked by stale service worker cache"
+      ]
+    },
+    {
+      "version": "4.5",
+      "date": "2027-01-01",
+      "added": [
+        "CropMate Android APK with native PDF download to Downloads/CropMate and Android PrintManager printing",
+        "Mobile app download popup and automatic version.json update alerts"
+      ],
+      "fixed": [
+        "Mobile sticky sidebar overlap and horizontal overflow on small screens"
+      ]
+    },
+    {
+      "version": "4.4",
+      "date": "2027-01-01",
+      "added": [
+        "Sequence guard (opSeq) for rapid tab switches, uploads, and Clear actions"
+      ],
+      "fixed": [
+        "Async race condition where a previous PDF could leak into a newly selected marketplace tab"
+      ]
+    },
+    {
+      "version": "4.3",
+      "date": "2027-01-01",
+      "added": [
+        "Warning banner with one-click Switch to Meesho button on plain PDF tools"
+      ],
+      "fixed": [
+        "App no longer gets stuck in Manual Crop mode after page reload",
+        "Caption table proportions tuned to crisp bold SKU, Size, QT, and Time sizes"
+      ]
+    }
+  ]
 }

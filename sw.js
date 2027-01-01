@@ -1,9 +1,9 @@
 /* CropMate Service Worker — Network-First for HTML/version.json so updates appear immediately */
-const CACHE_NAME = 'cropmate-v4.6';
+const CACHE_NAME = 'cropmate-v4.7';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4.6',
+  './styles.css?v=4.7',
   './manifest.json',
   './assets/icon.png',
   './assets/favicon.png',
@@ -12,11 +12,11 @@ const PRECACHE_ASSETS = [
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
   './vendor/qrcode.js',
-  './js/detect.js?v=4.6',
-  './js/caption.js?v=4.6',
-  './js/engine.js?v=4.6',
-  './js/grid.js?v=4.6',
-  './js/app.js?v=4.6',
+  './js/detect.js?v=4.7',
+  './js/caption.js?v=4.7',
+  './js/engine.js?v=4.7',
+  './js/grid.js?v=4.7',
+  './js/app.js?v=4.7',
 ];
 
 self.addEventListener('install', event => {
