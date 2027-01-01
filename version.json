@@ -2,6 +2,6 @@
   "webVersion": "4.5",
   "apkVersionCode": 1,
   "apkVersionName": "1.0.0",
-  "apkUrl": "https://github.com/SuvankarRv/labelforge-pro/releases/latest/download/CropMate.apk",
+  "apkUrl": "https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk",
   "releaseNotes": "CropMate Android app is live with mobile-friendly cropping, native PDF download & printing, and automatic update alerts."
 }

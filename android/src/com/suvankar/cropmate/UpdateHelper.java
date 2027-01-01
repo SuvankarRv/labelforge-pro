@@ -20,7 +20,7 @@ import java.net.URL;
 public class UpdateHelper {
     public static final String SITE_URL = "https://suvankarrv.github.io/labelforge-pro/";
     public static final String VERSION_URL = "https://suvankarrv.github.io/labelforge-pro/version.json";
-    public static final String DEFAULT_APK_URL = "https://github.com/SuvankarRv/labelforge-pro/releases/latest/download/CropMate.apk";
+    public static final String DEFAULT_APK_URL = "https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk";
     public static final int CURRENT_APK_VERSION_CODE = 1;
 
     public static final String PREFS_NAME = "cropmate_prefs";

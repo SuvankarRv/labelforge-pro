@@ -20,7 +20,7 @@ CropMate is a free, open-source, 100% client-side shipping label cropper and for
 4. **VS Code:** Open this folder and click **Go Live** (Live Server extension).
 
 ## Android App (APK) & Auto-Updates
-- **Download APK:** https://github.com/SuvankarRv/labelforge-pro/releases/latest/download/CropMate.apk
+- **Download APK:** https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk
 - **Same Features, Mobile Friendly:** Hosts the live CropMate web app inside a lightweight Android WebView with native PDF multi-file picker, saving directly to `Downloads/CropMate/`, and native Android `PrintManager` printing.
 - **Automatic Feature Sync & Notifications:** Every website update on GitHub Pages appears automatically inside the app. Bump `webVersion` (or `apkVersionCode` for a new APK release) in `version.json` to trigger an **"Update your app"** notification on users' phones (checked on launch, resume, and every 6 hours via Android `JobScheduler`).
 - **Source & Build:** Pure Android SDK project in `android/` — run `CROPMATE_KEYSTORE_PASS=... bash android/build_apk.sh` to build and sign a new APK.

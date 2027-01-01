@@ -1,4 +1,5 @@
 android/build/
 *.apk
+!downloads/CropMate.apk
 *.jks
 *.keystore
