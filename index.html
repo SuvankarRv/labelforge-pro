@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LabelForge Pro — 3D Smart Shipping Label Studio</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>CropMate — Smart Shipping Label Studio</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="stylesheet" href="styles.css?v=3.0" />
 </head>
 <body>
   <!-- Ambient 3D floating orbs -->
@@ -17,9 +18,9 @@
   <!-- Top Header -->
   <header class="topbar">
     <div class="brand">
-      <div class="brand-logo-wrap"><div class="brand-logo">LF</div></div>
+      <div class="brand-logo-wrap"><div class="brand-logo"><img src="assets/icon.png" alt="CropMate logo" /></div></div>
       <div>
-        <h1 id="toolTitle">LabelForge <span class="brand-pro-tag">Pro</span></h1>
+        <h1 id="toolTitle">CropMate</h1>
         <small id="toolSubtitle">Auto-crop under Total · big bold SKU, Size, QT &amp; Time · 100% browser-side</small>
       </div>
     </div>
@@ -28,7 +29,7 @@
       <span class="privacy-badge">Offline · No upload</span>
       <div class="filename-wrap">
         <span>Save as</span>
-        <input type="text" id="filePrefix" value="LabelForge_Meesho" maxlength="40" />
+        <input type="text" id="filePrefix" value="CropMate_Meesho" maxlength="40" />
         <span>.pdf</span>
       </div>
       <button class="pill-btn about-btn" id="openAboutBtn">About &amp; Guide</button>
@@ -338,7 +339,8 @@
           <button class="btn btn-secondary btn-sm" id="summaryModalBtn" disabled>Summary</button>
           <button class="btn btn-secondary btn-sm" id="printBtn" disabled>Print</button>
           <button class="btn btn-secondary btn-sm" id="clearBtn" disabled>Clear</button>
-          <button class="btn btn-success" id="downloadBtn" disabled>Download PDF</button>
+          <button class="btn btn-sm" id="downloadSelectedBtn" style="display:none">Download Selected (0)</button>
+          <button class="btn btn-success" id="downloadBtn" disabled>Download All PDF</button>
         </div>
         <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
       </section>
@@ -348,8 +350,12 @@
       <!-- Interactive Page Grid -->
       <section class="card grid-section" id="gridSection">
         <div class="grid-header">
-          <h3>Label Preview Grid <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">(drag cards to reorder · click thumbnail to zoom)</span></h3>
-          <button class="btn btn-secondary btn-sm" id="reprocessBtn">Apply Settings</button>
+          <h3>Label Preview Grid <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">(click <b>↓</b> on any card for 1 label · tick checkbox for multiple · drag to reorder)</span></h3>
+          <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" id="selectAllBtn">Select All</button>
+            <button class="btn btn-secondary btn-sm" id="clearSelectBtn" style="display:none">Unselect</button>
+            <button class="btn btn-secondary btn-sm" id="reprocessBtn">Apply Settings</button>
+          </div>
         </div>
         <div class="page-grid" id="pageGrid"></div>
       </section>
@@ -361,7 +367,8 @@
     <div class="modal wide">
       <div class="modal-head">
         <h3 id="previewModalTitle">Label Preview</h3>
-        <div style="display:flex;gap:0.4rem;">
+        <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+          <button class="btn btn-success btn-sm" id="downloadThisBtn">↓ Download This Label</button>
           <button class="btn btn-secondary btn-sm" id="prevModalBtn">&larr; Prev</button>
           <button class="btn btn-secondary btn-sm" id="nextModalBtn">Next &rarr;</button>
           <button class="btn btn-secondary btn-sm" data-close="previewModal">Close</button>
@@ -447,18 +454,21 @@
   <div class="modal-backdrop" id="aboutModal">
     <div class="modal">
       <div class="modal-head">
-        <h3>About LabelForge Pro &amp; How to Use</h3>
+        <h3>About CropMate &amp; How to Use</h3>
         <button class="btn btn-secondary btn-sm" data-close="aboutModal">Close</button>
       </div>
       <div class="modal-body">
         <div class="about-hero">
-          <div>
-            <h4>LabelForge Pro</h4>
-            <p>3D Smart Shipping Label Studio · Version 2.0 (100% Offline)</p>
+          <div style="display:flex;align-items:center;gap:0.9rem;">
+            <div class="about-logo-badge"><img src="assets/logo-full.png" alt="CropMate" /></div>
+            <div>
+              <h4>CropMate</h4>
+              <p>Smart Shipping Label Studio · Version 3.0 (100% Offline)</p>
+            </div>
           </div>
           <div class="creator-badge">
             <small>Built by</small>
-            <strong>Suvankar Roychoudhury</strong>
+            <strong>Suvankar</strong>
             <a href="https://github.com/SuvankarRv/labelforge-pro" target="_blank" rel="noopener" style="color:#bfdbfe;font-size:0.74rem;text-decoration:underline;display:inline-block;margin-top:0.2rem;">github.com/SuvankarRv/labelforge-pro</a>
           </div>
         </div>
@@ -477,18 +487,18 @@
             <p>Left sidebar theke <b>Caption size (100%–350%)</b>, <b>Size / QT / Color / Time</b>, <b>Top Message</b>, <b>Page No.</b>, <b>Store QR card</b> ar <b>Courier/SKU Sort</b> set koro.</p>
           </div>
           <div class="about-step">
-            <strong>4. Preview, Reorder &amp; Print/Download</strong>
-            <p>Card drag kore order bodlao, thumbnail click kore zoom koro, Repeat COD alerts check koro, tarpor <b>Download PDF</b> ba <b>Print</b> e click koro.</p>
+            <strong>4. Single / Selected / All Download</strong>
+            <p>Sudhu 1ta label lagle card-er <b>↓</b> button (ba Zoom preview-e <b>Download This Label</b>) click koro. Multiple lagle checkbox tick kore <b>Download Selected</b> click koro!</p>
           </div>
         </div>
 
         <div class="run-methods">
           <strong>Run korar 4-ta easy option:</strong>
           <ul>
-            <li><b>Recommended (Windows):</b> <code>Launch_LabelForge_Pro.bat</code> double-click koro — auto local server chalabe (fast speed + Web Worker).</li>
+            <li><b>Recommended (Windows):</b> <code>Launch_CropMate.bat</code> double-click koro — auto local server chalabe (fast speed + Web Worker).</li>
             <li><b>Direct open:</b> <code>index.html</code> file-ta Chrome/Edge-e double-click kore direct khulo (kono install lagbe na).</li>
             <li><b>VS Code:</b> Folder open kore <i>Live Server</i> extension diye run koro.</li>
-            <li><b>Online (Free):</b> Folder-ta GitHub Pages ba Netlify-te upload korle phone ar PC shob jayga theke use korte parbe.</li>
+            <li><b>Online (Free):</b> GitHub Pages-e live ache — phone ar PC shob jayga theke use korte parbe.</li>
           </ul>
         </div>
       </div>
@@ -506,10 +516,10 @@
   <script src="vendor/qrcode.js"></script>
 
   <!-- App Modules -->
-  <script src="js/detect.js"></script>
-  <script src="js/caption.js"></script>
-  <script src="js/engine.js"></script>
-  <script src="js/grid.js"></script>
-  <script src="js/app.js?v=2.1"></script>
+  <script src="js/detect.js?v=3.0"></script>
+  <script src="js/caption.js?v=3.0"></script>
+  <script src="js/engine.js?v=3.0"></script>
+  <script src="js/grid.js?v=3.0"></script>
+  <script src="js/app.js?v=3.0"></script>
 </body>
 </html>

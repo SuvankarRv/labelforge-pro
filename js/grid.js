@@ -1,8 +1,8 @@
-/* Interactive drag-and-drop thumbnail grid, zoom modal & manual crop drawer */
+/* Interactive drag-and-drop thumbnail grid, selection checkboxes, single-label download & manual crop drawer */
 window.LCPGrid = (() => {
   let dragIndex = -1;
 
-  async function renderGrid(container, records, previewPdfBytes, callbacks) {
+  async function renderGrid(container, records, previewPdfBytes, selectedIds, callbacks) {
     container.innerHTML = '';
     if (!records.length) return;
 
@@ -10,8 +10,9 @@ window.LCPGrid = (() => {
 
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
+      const isSelected = selectedIds && selectedIds.has(rec.id);
       const card = document.createElement('div');
-      card.className = 'page-card' + (rec.held ? ' held' : '');
+      card.className = 'page-card' + (rec.held ? ' held' : '') + (isSelected ? ' selected' : '');
       card.draggable = true;
       card.dataset.index = String(i);
 
@@ -45,10 +46,26 @@ window.LCPGrid = (() => {
       const canvas = document.createElement('canvas');
       thumb.appendChild(canvas);
 
+      // Top-left checkbox + page number badge
+      const topLeft = document.createElement('div');
+      topLeft.className = 'page-top-left';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'page-select-cb';
+      cb.title = 'Select this label for selective download';
+      cb.checked = Boolean(isSelected);
+      cb.addEventListener('click', e => e.stopPropagation());
+      cb.addEventListener('change', e => {
+        e.stopPropagation();
+        card.classList.toggle('selected', cb.checked);
+        if (callbacks.onToggleSelect) callbacks.onToggleSelect(rec.id, cb.checked);
+      });
+
       const numBadge = document.createElement('span');
       numBadge.className = 'page-num-badge';
       numBadge.textContent = `#${i + 1}`;
-      thumb.appendChild(numBadge);
+      topLeft.append(cb, numBadge);
+      thumb.appendChild(topLeft);
 
       if (rec.held) {
         const fl = document.createElement('span');
@@ -99,7 +116,7 @@ window.LCPGrid = (() => {
       meta.appendChild(infoRow);
       card.appendChild(meta);
 
-      // Action buttons
+      // 5 Action buttons: Rotate | Crop | Download Only This Label | Duplicate | Delete
       const tools = document.createElement('div');
       tools.className = 'page-tools';
 
@@ -113,6 +130,12 @@ window.LCPGrid = (() => {
       cropBtn.textContent = '⊞';
       cropBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onCrop(i); });
 
+      const dlBtn = document.createElement('button');
+      dlBtn.className = 'dl-one';
+      dlBtn.title = 'Download only this label (PDF)';
+      dlBtn.textContent = '↓';
+      dlBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onDownloadOne(i); });
+
       const dupBtn = document.createElement('button');
       dupBtn.title = 'Duplicate page';
       dupBtn.textContent = '⧉';
@@ -124,11 +147,11 @@ window.LCPGrid = (() => {
       delBtn.textContent = '✕';
       delBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onDelete(i); });
 
-      tools.append(rotBtn, cropBtn, dupBtn, delBtn);
+      tools.append(rotBtn, cropBtn, dlBtn, dupBtn, delBtn);
       card.appendChild(tools);
       container.appendChild(card);
 
-      // Render thumbnail asynchronously from preview PDF (which includes all records)
+      // Render thumbnail asynchronously from preview PDF (1:1 with records)
       if (i < previewPdf.numPages) {
         previewPdf.getPage(i + 1).then(pg => {
           const vp0 = pg.getViewport({ scale: 1 });
@@ -145,7 +168,7 @@ window.LCPGrid = (() => {
   // Interactive manual crop rectangle drawer
   function setupCropDrawer(stage, canvas, rectEl) {
     let start = null;
-    let currentRect = null; // CSS px relative to canvas
+    let currentRect = null;
     let pdfSize = { width: 595, height: 842 };
     let renderScale = 1;
 

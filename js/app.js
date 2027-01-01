@@ -51,6 +51,7 @@
 
   let opts = loadSettings();
   let records = [];
+  let selectedIds = new Set();
   let lastNaturalBytes = null; // 1:1 with records[] for crisp thumbnails/zoom
   let lastExportBytes = null;
   let currentZoomIdx = 0;
@@ -105,11 +106,11 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'LabelForge <span class="brand-pro-tag">Pro</span>';
+    $('toolTitle').textContent = 'CropMate';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
-    if (!$('filePrefix').dataset.touched) $('filePrefix').value = `LabelForge_${meta.prefix}`;
+    if (!$('filePrefix').dataset.touched) $('filePrefix').value = `CropMate_${meta.prefix}`;
 
     document.querySelectorAll('.tool-tab').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tool === opts.toolMode);
@@ -201,7 +202,83 @@
     $('statRisk').style.display = sum.riskCount > 0 ? 'inline-flex' : 'none';
     $('statRisk').textContent = `${sum.riskCount} repeat/COD alert`;
 
+    // Prune stale selectedIds after deletes/re-ingests
+    const liveIds = new Set(records.map(r => r.id));
+    selectedIds = new Set([...selectedIds].filter(id => liveIds.has(id)));
+    updateSelectionButtons();
+
     $('gridSection').style.display = has ? 'block' : 'none';
+  }
+
+  function updateSelectionButtons() {
+    const count = selectedIds.size;
+    const dlSel = $('downloadSelectedBtn');
+    const clrSel = $('clearSelectBtn');
+    const allSel = $('selectAllBtn');
+    dlSel.style.display = count > 0 ? 'inline-flex' : 'none';
+    dlSel.textContent = `↓ Download Selected (${count})`;
+    clrSel.style.display = count > 0 ? 'inline-flex' : 'none';
+    allSel.textContent = (records.length > 0 && count === records.length) ? 'All Selected' : 'Select All';
+  }
+
+  function triggerBlobDownload(bytes, filename) {
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  async function exportSingleLabel(idx) {
+    const rec = records[idx];
+    if (!rec) return;
+    setProgress(0.3);
+    setStatus(`Exporting label #${idx + 1}...`);
+    try {
+      const singleOpts = { ...opts, includeSummary: false };
+      const bytes = await window.LCPEngine.buildPdf([rec], singleOpts, true);
+      const skuClean = (rec.info.products[0]?.sku || `Label_${idx + 1}`)
+        .replace(/[^A-Za-z0-9_\-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 42) || `Label_${idx + 1}`;
+      const fname = `CropMate_${idx + 1}_${skuClean}.pdf`;
+      triggerBlobDownload(bytes, fname);
+      setProgress(null);
+      setStatus(`Downloaded single label: ${fname}`);
+      toast(`Downloaded #${idx + 1} — ${skuClean}`);
+    } catch (err) {
+      console.error(err);
+      setProgress(null);
+      setStatus('Export error: ' + err.message);
+      toast('Export error: ' + err.message);
+    }
+  }
+
+  async function exportSelectedLabels() {
+    const chosen = records.filter(r => selectedIds.has(r.id));
+    if (!chosen.length) {
+      toast('Select at least one label checkbox first.');
+      return;
+    }
+    setProgress(0.2);
+    setStatus(`Exporting ${chosen.length} selected label(s)...`);
+    try {
+      const bytes = await window.LCPEngine.buildPdf(chosen, opts, true, p => setProgress(0.2 + p * 0.78));
+      const fname = `CropMate_Selected_${chosen.length}.pdf`;
+      triggerBlobDownload(bytes, fname);
+      setProgress(null);
+      setStatus(`Downloaded ${chosen.length} selected label(s): ${fname}`);
+      toast(`Downloaded ${chosen.length} selected label(s)!`);
+    } catch (err) {
+      console.error(err);
+      setProgress(null);
+      setStatus('Export error: ' + err.message);
+      toast('Export error: ' + err.message);
+    }
   }
 
   async function rebuildPreviewAndGrid() {
@@ -215,9 +292,9 @@
       // Natural 1:1 per-record preview PDF so thumbnails & zoom map directly to records[]
       const thumbOpts = { ...opts, pageSize: 'crop', includeSummary: false };
       lastNaturalBytes = await window.LCPEngine.buildPdf(records, thumbOpts, true, p => setProgress(0.25 + p * 0.5));
-      lastExportBytes = null; // built lazily or right away when exporting
+      lastExportBytes = null;
 
-      await window.LCPGrid.renderGrid($('pageGrid'), records, lastNaturalBytes, {
+      await window.LCPGrid.renderGrid($('pageGrid'), records, lastNaturalBytes, selectedIds, {
         onReorder: async (from, to) => {
           const [moved] = records.splice(from, 1);
           records.splice(to, 0, moved);
@@ -228,12 +305,19 @@
           await rebuildPreviewAndGrid();
         },
         onCrop: idx => openCropModal(idx),
+        onDownloadOne: idx => exportSingleLabel(idx),
+        onToggleSelect: (id, checked) => {
+          if (checked) selectedIds.add(id);
+          else selectedIds.delete(id);
+          updateSelectionButtons();
+        },
         onDuplicate: async idx => {
           const copy = { ...records[idx], id: `dup_${Date.now()}_${Math.random().toString(36).slice(2, 5)}` };
           records.splice(idx + 1, 0, copy);
           await rebuildPreviewAndGrid();
         },
         onDelete: async idx => {
+          selectedIds.delete(records[idx].id);
           records.splice(idx, 1);
           await rebuildPreviewAndGrid();
         },
@@ -607,12 +691,26 @@
     // Buttons
     $('reprocessBtn').addEventListener('click', rebuildPreviewAndGrid);
     $('downloadBtn').addEventListener('click', () => exportPdf('download'));
+    $('downloadSelectedBtn').addEventListener('click', exportSelectedLabels);
+    $('selectAllBtn').addEventListener('click', () => {
+      selectedIds = new Set(records.map(r => r.id));
+      document.querySelectorAll('.page-select-cb').forEach(cb => { cb.checked = true; });
+      document.querySelectorAll('.page-card').forEach(c => c.classList.add('selected'));
+      updateSelectionButtons();
+    });
+    $('clearSelectBtn').addEventListener('click', () => {
+      selectedIds.clear();
+      document.querySelectorAll('.page-select-cb').forEach(cb => { cb.checked = false; });
+      document.querySelectorAll('.page-card').forEach(c => c.classList.remove('selected'));
+      updateSelectionButtons();
+    });
     $('printBtn').addEventListener('click', () => exportPdf('print'));
     $('summaryModalBtn').addEventListener('click', openSummaryModal);
     $('statRisk').addEventListener('click', openRiskModal);
     $('manualCropOpenBtn').addEventListener('click', () => openCropModal(0));
     $('clearBtn').addEventListener('click', () => {
       records = [];
+      selectedIds.clear();
       lastNaturalBytes = null;
       lastExportBytes = null;
       $('pageGrid').innerHTML = '';
@@ -629,6 +727,7 @@
       bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('open'); });
     });
 
+    $('downloadThisBtn').addEventListener('click', () => exportSingleLabel(currentZoomIdx));
     $('prevModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx - 1));
     $('nextModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx + 1));
 

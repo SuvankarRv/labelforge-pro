@@ -166,25 +166,31 @@ body {
 }
 
 .brand-logo {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  background: linear-gradient(135deg, #3b82f6 0%, #4f46e5 55%, #1d4ed8 100%);
-  color: #fff;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
   display: grid;
   place-items: center;
-  font-weight: 900;
-  font-size: 0.95rem;
-  letter-spacing: 0.03em;
+  padding: 2px;
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
+  border: 1.5px solid rgba(37, 99, 235, 0.25);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.55) inset,
-    0 -3px 0 rgba(15, 23, 42, 0.25) inset,
-    0 8px 18px -4px rgba(37, 99, 235, 0.55);
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 -2px 0 rgba(15, 23, 42, 0.1) inset,
+    0 8px 18px -4px rgba(37, 99, 235, 0.42);
   animation: logoFloat 5s ease-in-out infinite;
   transform-style: preserve-3d;
+}
+
+.brand-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .brand-logo::after {
@@ -889,6 +895,12 @@ body {
 .page-card.dragging { opacity: 0.45; transform: scale(0.96); }
 .page-card.drag-target { border-color: var(--accent); border-style: dashed; }
 .page-card.held { opacity: 0.56; border-color: var(--danger); }
+.page-card.selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px var(--accent-soft),
+    0 16px 26px -12px rgba(37, 99, 235, 0.42);
+}
 
 .page-thumb {
   background: linear-gradient(180deg, #e2e8f0, #cbd5e1);
@@ -912,10 +924,27 @@ body {
 }
 .page-card:hover .page-thumb canvas { transform: scale(1.02); }
 
-.page-num-badge {
+.page-top-left {
   position: absolute;
   top: 7px;
   left: 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 2;
+}
+
+.page-select-cb {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  margin: 0;
+  border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.page-num-badge {
   background: rgba(15, 23, 42, 0.88);
   color: #fff;
   font-size: 0.7rem;
@@ -945,7 +974,7 @@ body {
 
 .page-tools {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-top: 1px solid var(--border);
   background: var(--surface-alt);
 }
@@ -954,14 +983,33 @@ body {
   border-right: 1px solid var(--border);
   background: transparent;
   color: var(--muted);
-  padding: 0.42rem 0;
-  font-size: 0.78rem;
+  padding: 0.44rem 0;
+  font-size: 0.8rem;
+  font-weight: 700;
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
 .page-tools button:last-child { border-right: none; }
 .page-tools button:hover { background: var(--surface-solid); color: var(--text); }
+.page-tools button.dl-one { color: var(--success); }
+.page-tools button.dl-one:hover { background: var(--success-soft); color: var(--success); }
 .page-tools button.del:hover { background: var(--danger-soft); color: var(--danger); }
+
+.about-logo-badge {
+  width: 68px;
+  height: 68px;
+  border-radius: 14px;
+  background: #fff;
+  padding: 4px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
+  flex-shrink: 0;
+}
+.about-logo-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
 
 /* Animated 3D Modals */
 .modal-backdrop {
