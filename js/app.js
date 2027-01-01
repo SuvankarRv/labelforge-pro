@@ -66,6 +66,10 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('labelcroppro_studio_settings_v1') || '{}');
       const merged = { ...DEFAULT_OPTS, ...saved };
       if (merged.storeName === 'MONDAL__STORE') merged.storeName = 'Your Store';
+      // Always start in marketplace crop mode so users never get stuck on Merge / Rearrange / Manual Crop without SKU captions
+      if (['merge', 'rearrange', 'crop'].includes(merged.toolMode)) {
+        merged.toolMode = 'meesho';
+      }
       const pct = Number(merged.captionPct);
       merged.captionPct = Number.isFinite(pct) && pct >= 100 && pct <= 350 ? pct : DEFAULT_OPTS.captionPct;
       merged.messageIcon = '';
@@ -107,11 +111,16 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.2 · Open Source</span>';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.3 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
     if (!$('filePrefix').dataset.touched) $('filePrefix').value = `CropMate_${meta.prefix}`;
+
+    const plainBanner = $('plainToolBanner');
+    if (plainBanner) {
+      plainBanner.style.display = ['merge', 'rearrange', 'crop'].includes(opts.toolMode) ? 'flex' : 'none';
+    }
 
     document.querySelectorAll('.tool-tab').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tool === opts.toolMode);
@@ -633,6 +642,11 @@
       opts.theme = opts.theme === 'dark' ? 'light' : 'dark';
       saveSettings();
       syncUiFromOpts();
+    });
+
+    $('switchToMeeshoBtn').addEventListener('click', () => {
+      const mTab = document.querySelector('.tool-tab[data-tool="meesho"]');
+      if (mTab) mTab.click();
     });
 
     document.querySelectorAll('.tool-tab').forEach(tab => {

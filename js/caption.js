@@ -62,14 +62,14 @@ window.LCPCaption = (() => {
     const wantAny = opts.capSku || opts.capSize || opts.capQty || opts.capColor || opts.capTime;
     if (!wantAny) return null;
 
-    // Scale relative to Meesho's 11pt SKU text (default 300% -> 33pt on A4/Meesho, bolder on narrow 4x6 labels)
+    // Scale relative to Meesho's 11pt SKU text (default 300% -> 33pt SKU, 22pt Size, 28pt QT, 19.5pt Time)
     const widthFactor = Math.min(1, boxWidth / 460);
     const scale = (opts.captionPct / 100);
-    const targetSkuSize = Math.max(11, Math.min(40, 11 * scale * widthFactor));
-    const metaTarget = Math.max(9.5, Math.min(22, (9 + scale * 4) * widthFactor));
-    const qtyTarget = Math.max(11, Math.min(28, (10 + scale * 5.2) * widthFactor));
-    const timeTarget = Math.max(8, Math.min(16, (7.5 + scale * 2.5) * widthFactor));
-    const labelColW = Math.max(28, Math.min(38, boxWidth * 0.068));
+    const targetSkuSize = Math.max(11, Math.min(42, 11 * scale * widthFactor));
+    const metaTarget = Math.max(10, Math.min(24, (9.5 + scale * 4.2) * widthFactor));
+    const qtyTarget = Math.max(12, Math.min(32, (11 + scale * 5.8) * widthFactor));
+    const timeTarget = Math.max(9.5, Math.min(21, (9 + scale * 3.5) * widthFactor));
+    const labelColW = Math.max(30, Math.min(42, boxWidth * 0.074));
 
     const skuRows = [];
     if (opts.capSku) {
@@ -78,7 +78,7 @@ window.LCPCaption = (() => {
         const txt = sanitizeText(p.sku) || 'SKU_NOT_FOUND';
         const fit = fitSku(txt, fontBold, targetSkuSize, maxSkuW);
         const lineH = fit.size * 1.12;
-        const rowH = Math.max(28, fit.lines.length * lineH + 14);
+        const rowH = Math.max(34, fit.lines.length * lineH + 18);
         skuRows.push({ lines: fit.lines, size: fit.size, lineH, rowH });
       }
     }
@@ -90,12 +90,12 @@ window.LCPCaption = (() => {
     const qtyDisplay = products.length > 1 ? qtyList.join('+') : qtyList[0];
 
     const row2Cells = [];
-    if (opts.capSize) row2Cells.push({ label: 'Size', value: combinedSize, target: metaTarget, weight: 1.15, isQty: false });
-    if (opts.capQty) row2Cells.push({ label: 'QT', value: qtyDisplay, target: qtyTarget, weight: 0.78, isQty: true, isMulti: qtySum > 1 });
-    if (opts.capColor) row2Cells.push({ label: 'Color', value: combinedColor, target: metaTarget, weight: 0.95, isQty: false });
-    if (opts.capTime) row2Cells.push({ label: 'Time', value: timeStamp, target: timeTarget, weight: 1.45, isQty: false });
+    if (opts.capSize) row2Cells.push({ label: 'Size', value: combinedSize, target: metaTarget, weight: 1.08, isQty: false });
+    if (opts.capQty) row2Cells.push({ label: 'QT', value: qtyDisplay, target: qtyTarget, weight: 0.72, isQty: true, isMulti: qtySum > 1 });
+    if (opts.capColor) row2Cells.push({ label: 'Color', value: combinedColor, target: metaTarget, weight: 0.92, isQty: false });
+    if (opts.capTime) row2Cells.push({ label: 'Time', value: timeStamp, target: timeTarget, weight: 1.62, isQty: false });
 
-    const row2H = row2Cells.length ? Math.max(26, qtyTarget + 16) : 0;
+    const row2H = row2Cells.length ? Math.max(30, qtyTarget + 18) : 0;
     const totalH = skuRows.reduce((s, r) => s + r.rowH, 0) + row2H;
 
     return { skuRows, row2Cells, row2H, totalH, labelColW };
@@ -114,7 +114,7 @@ window.LCPCaption = (() => {
       const r = table.skuRows[i];
       const rBottom = cursorTop - r.rowH;
       const lbl = 'SKU';
-      const lblSize = Math.max(7, Math.min(9, boxWidth * 0.017));
+      const lblSize = Math.max(7.5, Math.min(11, boxWidth * 0.019));
       const lblW = fontRegular.widthOfTextAtSize(lbl, lblSize);
 
       page.drawText(lbl, {
@@ -166,9 +166,9 @@ window.LCPCaption = (() => {
           page.drawLine({ start: { x: cellX, y: rBottom }, end: { x: cellX, y: rBottom + table.row2H }, thickness: 1.25, color: black });
         }
 
-        const lblSize = Math.max(7, Math.min(9, boxWidth * 0.017));
+        const lblSize = Math.max(7.5, Math.min(10.5, boxWidth * 0.0185));
         const lblW = fontRegular.widthOfTextAtSize(cell.label, lblSize);
-        const gap = 6;
+        const gap = 7;
         const maxValW = Math.max(18, cellW - 14 - lblW - gap);
         let valSize = cell.target;
         while (fontBold.widthOfTextAtSize(cell.value, valSize) > maxValW && valSize > 7) {
