@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CropMate — Open-Source Shipping Label Studio</title>
   <link rel="icon" type="image/png" href="assets/favicon.png" />
-  <link rel="stylesheet" href="styles.css?v=4.0" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#db2777" />
+  <link rel="stylesheet" href="styles.css?v=4.2" />
 </head>
 <body data-market="meesho">
   <!-- Ambient 3D floating orbs -->
@@ -20,7 +23,7 @@
     <div class="brand">
       <div class="brand-logo-wrap"><div class="brand-logo"><img src="assets/icon.png" alt="CropMate logo" /></div></div>
       <div>
-        <h1 id="toolTitle">CropMate <span class="ver-pill">v4.0 · Open Source</span></h1>
+        <h1 id="toolTitle">CropMate <span class="ver-pill">v4.2 · Open Source</span></h1>
         <small id="toolSubtitle">Meesho Label Cropper · Auto-crop, bold SKU caption &amp; direct print</small>
       </div>
     </div>
@@ -30,6 +33,10 @@
         <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
         100% Offline · Private
       </span>
+      <button class="pill-btn" id="installAppBtn" style="display:none;" title="Install CropMate as an app">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Install App
+      </button>
       <div class="filename-wrap">
         <span>Save as</span>
         <input type="text" id="filePrefix" value="CropMate_Meesho" maxlength="40" />
@@ -118,6 +125,8 @@
             <div class="field" style="margin-top:0">
               <select id="sortBy">
                 <option value="courier_sku">Courier, then SKU</option>
+                <option value="courier_route">Courier, then Routing Code</option>
+                <option value="ship_date">Ship Date, then SKU</option>
                 <option value="sku">SKU (A to Z)</option>
                 <option value="color">Colour, then SKU</option>
                 <option value="size">Size, then SKU</option>
@@ -167,6 +176,9 @@
               <input type="range" id="captionSize" min="100" max="350" step="10" value="300" />
               <div class="setting-sub">Relative to standard 11pt SKU text. 300% renders large bold ~33pt SKUs.</div>
             </div>
+            <label class="chip" style="margin-top:0.5rem;display:inline-flex;">
+              <input type="checkbox" id="amazonInsideCaption" /> Amazon: overlay caption inside 4x6 label
+            </label>
           </div>
         </div>
 
@@ -207,7 +219,7 @@
           </div>
           <div class="setting-body">
             <div class="field" style="margin-top:0">
-              <label for="storeName">Store name</label>
+              <label for="storeName">Store name (default)</label>
               <input type="text" id="storeName" maxlength="32" value="Your Store" />
             </div>
             <div class="field">
@@ -217,6 +229,11 @@
             <div class="field">
               <label for="storeQrCta">QR label text</label>
               <input type="text" id="storeQrCta" maxlength="24" value="Follow our page" />
+            </div>
+            <div class="field">
+              <label for="accountQrMapText">Per-account QR links (optional)</label>
+              <textarea id="accountQrMapText" rows="2" placeholder="AccountName = https://... | Store Name | CTA" style="width:100%;padding:0.42rem 0.55rem;border-radius:8px;border:1px solid var(--border-strong);background:var(--surface-solid);color:var(--text);font-size:0.74rem;font-family:inherit;resize:vertical;"></textarea>
+              <div class="setting-sub" id="accountQrHint">One per line. Matches seller name on each label.</div>
             </div>
             <div class="qr-preview-mini">
               <span id="qrMiniStore">Your Store</span>
@@ -660,11 +677,11 @@ SOFTWARE.</pre>
   <script src="vendor/qrcode.js"></script>
 
   <!-- App Modules -->
-  <script src="js/detect.js?v=4.1"></script>
-  <script src="js/caption.js?v=4.1"></script>
-  <script src="js/engine.js?v=4.1"></script>
-  <script src="js/grid.js?v=4.1"></script>
-  <script src="js/app.js?v=4.1"></script>
+  <script src="js/detect.js?v=4.2"></script>
+  <script src="js/caption.js?v=4.2"></script>
+  <script src="js/engine.js?v=4.2"></script>
+  <script src="js/grid.js?v=4.2"></script>
+  <script src="js/app.js?v=4.2"></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "5e17c1dfff0148c7aa85878171f12065"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

@@ -30,6 +30,7 @@
     capColor: false,
     capTime: true,
     captionPct: 300,
+    amazonInsideCaption: false,
     showMessage: false,
     messageText: 'Thank you for shopping with us!',
     messageIcon: '',
@@ -39,6 +40,7 @@
     storeName: 'Your Store',
     storeQrUrl: 'https://www.meesho.com',
     storeQrCta: 'Follow our page',
+    accountQrMapText: '',
     keepInvoice: true,
     invoiceScale: '1',
     pageSize: 'crop',
@@ -105,7 +107,7 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.0 · Open Source</span>';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.2 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -126,6 +128,7 @@
     $('capTime').checked = opts.capTime;
     $('captionSize').value = String(opts.captionPct);
     $('captionSizeVal').textContent = `${opts.captionPct}%`;
+    $('amazonInsideCaption').checked = Boolean(opts.amazonInsideCaption);
     $('showMessage').checked = opts.showMessage;
     $('messageText').value = opts.messageText;
     $('messageBold').checked = opts.messageBold;
@@ -134,6 +137,7 @@
     $('storeName').value = opts.storeName;
     $('storeQrUrl').value = opts.storeQrUrl;
     $('storeQrCta').value = opts.storeQrCta;
+    $('accountQrMapText').value = opts.accountQrMapText || '';
     $('keepInvoice').checked = opts.keepInvoice;
     $('invoiceScale').value = String(opts.invoiceScale);
     $('pageSize').value = opts.pageSize;
@@ -145,6 +149,11 @@
     $('qrMiniStore').textContent = opts.storeName || 'Your Store';
     $('qrMiniCta').textContent = opts.storeQrCta || 'Follow our page';
     window.LCPCaption.drawMiniQrCanvas($('qrMiniCanvas'), opts.storeQrUrl);
+
+    const qrMapCount = window.LCPCaption.parseAccountQrMap(opts.accountQrMapText).length;
+    $('accountQrHint').textContent = qrMapCount
+      ? `${qrMapCount} account QR rule(s) active.`
+      : 'One per line. Matches seller name on each label.';
 
     const groupCount = Object.keys(window.LCPDetect.parseSkuGroups(opts.skuGroupsText)).length;
     $('skuGroupsHint').textContent = groupCount
@@ -163,6 +172,7 @@
     opts.capColor = $('capColor').checked;
     opts.capTime = $('capTime').checked;
     opts.captionPct = Number($('captionSize').value) || 300;
+    opts.amazonInsideCaption = $('amazonInsideCaption').checked;
     opts.showMessage = $('showMessage').checked;
     opts.messageText = $('messageText').value;
     opts.messageBold = $('messageBold').checked;
@@ -171,6 +181,7 @@
     opts.storeName = $('storeName').value;
     opts.storeQrUrl = $('storeQrUrl').value;
     opts.storeQrCta = $('storeQrCta').value;
+    opts.accountQrMapText = $('accountQrMapText').value;
     opts.keepInvoice = $('keepInvoice').checked;
     opts.invoiceScale = $('invoiceScale').value;
     opts.pageSize = $('pageSize').value;
@@ -698,11 +709,11 @@
 
     [
       'sortEnabled', 'sortBy', 'sizeOrder', 'showCaption', 'capSku', 'capSize', 'capQty',
-      'capColor', 'capTime', 'showMessage', 'messageBold', 'showPageNumber', 'showStoreQr',
+      'capColor', 'capTime', 'amazonInsideCaption', 'showMessage', 'messageBold', 'showPageNumber', 'showStoreQr',
       'keepInvoice', 'invoiceScale', 'pageSize', 'fakeOrderDetect', 'includeSummary', 'autoDownload',
     ].forEach(id => $(id).addEventListener('change', onSettingChange));
 
-    ['captionSize', 'messageText', 'storeName', 'storeQrUrl', 'storeQrCta'].forEach(id => {
+    ['captionSize', 'messageText', 'storeName', 'storeQrUrl', 'storeQrCta', 'accountQrMapText'].forEach(id => {
       $(id).addEventListener('input', () => {
         if (id === 'captionSize') $('captionSizeVal').textContent = `${$('captionSize').value}%`;
         onSettingChange();
@@ -810,4 +821,31 @@
   syncUiFromOpts();
   bindEvents();
   updateStatsAndButtons();
+
+  // PWA install prompt & offline service worker (skipped on file:// so direct opening stays error-free)
+  let deferredInstallPrompt = null;
+  const installBtn = $('installAppBtn');
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (installBtn) installBtn.style.display = 'inline-flex';
+  });
+  if (installBtn) {
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      try { await deferredInstallPrompt.userChoice; } catch {}
+      deferredInstallPrompt = null;
+      installBtn.style.display = 'none';
+    });
+  }
+  window.addEventListener('appinstalled', () => {
+    if (installBtn) installBtn.style.display = 'none';
+  });
+
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
 })();

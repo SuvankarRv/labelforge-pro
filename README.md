@@ -11,7 +11,7 @@ CropMate is a free, open-source, 100% client-side shipping label cropper and for
 - **Big Bold SKU Caption Table:** Adjustable `100%` to `350%` caption size with toggleable `SKU`, `Size`, `QT`, `Color`, and `Time` fields. Multi-quantity orders (`QT > 1`) are automatically highlighted.
 - **Direct Print & Selective Export:** Print or download a single label, a custom checkbox selection, or the full batch via direct native print dialog (no popup blockers).
 - **Thermal & A4 Sheet Sizes:** Natural crop size, `4x6`, `4x4`, `3x5` thermal rolls, and A4 sheets (`4`, `6`, or `8` per sheet).
-- **Extras:** Keep/remove Tax Invoice, optional message above label, sequential page numbers, vector Store & Brand QR footer card, courier/SKU/colour/size sorting, SKU alias groups, repeat/COD order alerts, and Dispatch Summary cover page.
+- **Extras:** Keep/remove Tax Invoice, optional message above label, sequential page numbers, vector Store & Brand QR footer card (with optional per-account QR link mapping), Courier/Routing Code & Ship Date sorting, optional Amazon inside-label 4x6 overlay caption, browser-native barcode AWB fallback for AJIO, SKU alias groups, repeat/COD order alerts, Dispatch Summary cover page, and installable offline PWA support (`manifest.json` + `sw.js`).
 
 ## How to Run
 1. **Live Website:** Open https://suvankarrv.github.io/labelforge-pro/ on desktop or mobile.

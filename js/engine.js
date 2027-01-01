@@ -3,14 +3,33 @@ window.LCPEngine = (() => {
   const {
     sanitizeText, getTextItems, detectPage, detectCourier,
     detectAccount, extractGenericProducts, extractAmazonProducts,
-    extractAwbNumber, extractOrderOrAwbKeys,
+    extractAwbNumber, extractOrderOrAwbKeys, extractShipDate, extractRoutingCode,
     parseSkuGroups, resolveSkuGroup, naturalCompare, sizeRankOf,
     detectRepeatOrders,
   } = window.LCPDetect;
 
   const {
-    formatNowStamp, measureCaptionTable, drawCaptionTable, drawStoreQrCard,
+    formatNowStamp, measureCaptionTable, drawCaptionTable, drawStoreQrCard, resolveAccountQr,
   } = window.LCPCaption;
+
+  // Browser-native client-side barcode fallback (zero external library, zero uploads)
+  async function decodeBarcodesFromPage(jsPage) {
+    if (typeof window.BarcodeDetector !== 'function') return [];
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'qr_code', 'ean_13'] });
+      const vp = jsPage.getViewport({ scale: 2 });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.min(2000, Math.round(vp.width));
+      canvas.height = Math.min(2600, Math.round(vp.height));
+      await jsPage.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+      const hits = await detector.detect(canvas);
+      return hits
+        .map(h => String(h.rawValue || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase())
+        .filter(v => v.length >= 8);
+    } catch {
+      return [];
+    }
+  }
 
   // Ingest one or more PDF files into editable page records
   async function ingestFiles(files, toolMode, opts, onProgress) {
@@ -31,8 +50,19 @@ window.LCPEngine = (() => {
         const joined = items.map(i => i.str).join(' ');
         const textLen = items.reduce((s, i) => s + i.str.length, 0);
         const hasTaxInvoice = /TAX\s+INVOICE|Bill\s+of\s+Supply|Cash\s+Memo/i.test(joined);
-        const awb = extractAwbNumber(items);
-        const keys = extractOrderOrAwbKeys(items);
+        let awb = extractAwbNumber(items);
+        let keys = extractOrderOrAwbKeys(items);
+        const shipDate = extractShipDate(items);
+        const routingCode = extractRoutingCode(items);
+
+        // If AJIO label has no text AWB, decode barcode directly in the browser
+        if (toolMode === 'ajio' && !awb && !hasTaxInvoice) {
+          const decoded = await decodeBarcodesFromPage(jsPage);
+          if (decoded.length) {
+            awb = decoded[0];
+            keys = [...new Set([...keys, ...decoded])];
+          }
+        }
 
         rawPages.push({
           fileBytes: f.bytes,
@@ -46,6 +76,8 @@ window.LCPEngine = (() => {
           hasTaxInvoice,
           awb,
           keys,
+          shipDate,
+          routingCode,
         });
 
         if (onProgress) onProgress(((fIdx + (pIdx + 1) / pdfJsDoc.numPages) / totalFiles) * 0.65);
@@ -94,6 +126,8 @@ window.LCPEngine = (() => {
             products,
             courier: 'Amazon',
             account: detectAccount(invPage.items),
+            shipDate: labelPage.shipDate || invPage.shipDate || '',
+            routingCode: labelPage.routingCode || invPage.routingCode || '',
             keys: [...new Set([...labelPage.keys, ...invPage.keys])],
             isCod: /COD|Pay on Delivery|Cash on Delivery/i.test(invPage.joined + ' ' + labelPage.joined),
             buyerName: '',
@@ -159,6 +193,8 @@ window.LCPEngine = (() => {
             products,
             courier: detectCourier(lbl.items),
             account: matchedInv ? detectAccount(matchedInv.items) : '',
+            shipDate: lbl.shipDate || (matchedInv ? matchedInv.shipDate : '') || '',
+            routingCode: lbl.routingCode || (matchedInv ? matchedInv.routingCode : '') || '',
             keys: lbl.keys,
             isCod: /COD|Cash on Delivery/i.test(lbl.joined),
             buyerName: '',
@@ -245,6 +281,8 @@ window.LCPEngine = (() => {
     const getSize = r => baseOf(r).info.products[0]?.size || '';
     const getCourier = r => baseOf(r).info.courier || '';
     const getAccount = r => baseOf(r).info.account || '';
+    const getShipDate = r => baseOf(r).info.shipDate || '9999-99-99';
+    const getRoute = r => baseOf(r).info.routingCode || 'ZZZ';
     const tie = (a, b) => {
       const ba = baseOf(a), bb = baseOf(b);
       if (ba.id === bb.id) return (a.info.isInvoiceCompanion ? 1 : 0) - (b.info.isInvoiceCompanion ? 1 : 0);
@@ -257,6 +295,17 @@ window.LCPEngine = (() => {
           || naturalCompare(getSku(a), getSku(b))
           || naturalCompare(getColor(a), getColor(b))
           || (sizeRankOf(getSize(a), opts.sizeOrder) - sizeRankOf(getSize(b), opts.sizeOrder))
+          || tie(a, b);
+      }
+      if (opts.sortBy === 'courier_route') {
+        return naturalCompare(getCourier(a), getCourier(b))
+          || naturalCompare(getRoute(a), getRoute(b))
+          || naturalCompare(getSku(a), getSku(b))
+          || tie(a, b);
+      }
+      if (opts.sortBy === 'ship_date') {
+        return getShipDate(a).localeCompare(getShipDate(b))
+          || naturalCompare(getSku(a), getSku(b))
           || tie(a, b);
       }
       if (opts.sortBy === 'sku') {
@@ -370,6 +419,7 @@ window.LCPEngine = (() => {
       ? measureCaptionTable(rec.info.products, fontBold, boxWidth, opts, timeStamp)
       : null;
 
+    const placeInsideLabel = Boolean(table && opts.amazonInsideCaption && rec.info.marketplace === 'amazon' && !rec.customCrop);
     const qrCardH = (!skipDecorations && opts.showStoreQr) ? Math.max(46, Math.min(64, boxWidth * 0.115)) : 0;
     const qrGap = qrCardH > 0 ? 7 : 0;
     const msgText = (!skipDecorations && opts.showMessage)
@@ -377,7 +427,7 @@ window.LCPEngine = (() => {
       : '';
     const topMsgH = msgText ? 22 : 0;
 
-    const bottomStackH = (table ? table.totalH : 0) + (qrCardH > 0 ? qrGap + qrCardH : 0) + margin;
+    const bottomStackH = (table && !placeInsideLabel ? table.totalH : 0) + (qrCardH > 0 ? qrGap + qrCardH : 0) + (placeInsideLabel && qrCardH === 0 ? 0 : margin);
     const totalH = drawCropH + bottomStackH + topMsgH;
 
     const embedded = await outPdf.embedPage(srcPage, { left, bottom, right, top });
@@ -406,14 +456,17 @@ window.LCPEngine = (() => {
     }
 
     if (table) {
-      const tableBottomY = margin + (qrCardH > 0 ? qrCardH + qrGap : 0);
+      const tableBottomY = placeInsideLabel
+        ? (bottomStackH + 6)
+        : (margin + (qrCardH > 0 ? qrCardH + qrGap : 0));
       drawCaptionTable(page, table, fontBold, fontRegular, boxLeft, boxRight, tableBottomY);
     }
 
     if (qrCardH > 0) {
+      const qrInfo = resolveAccountQr(rec.info.account, opts);
       drawStoreQrCard(
         page, fontBold, fontRegular, boxLeft, boxRight, margin, qrCardH,
-        opts.storeName, opts.storeQrUrl, opts.storeQrCta
+        qrInfo.storeName, qrInfo.url, qrInfo.cta
       );
     }
 

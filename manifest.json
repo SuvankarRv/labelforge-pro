@@ -1,0 +1,24 @@
+{
+  "name": "CropMate — Open-Source Shipping Label Studio",
+  "short_name": "CropMate",
+  "description": "100% client-side, MIT-licensed shipping label cropper for Meesho, Flipkart, Amazon, Snapdeal, and AJIO.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#db2777",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/logo-full.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

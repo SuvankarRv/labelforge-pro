@@ -322,12 +322,59 @@ window.LCPCaption = (() => {
     }
   }
 
+  function parseAccountQrMap(rawText) {
+    const list = [];
+    const lines = String(rawText || '').split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const parts = trimmed.slice(eq + 1).split('|').map(s => s.trim());
+      const url = parts[0] || '';
+      if (!key || !url) continue;
+      list.push({
+        key: key.toLowerCase(),
+        url,
+        storeName: parts[1] || '',
+        cta: parts[2] || '',
+      });
+    }
+    return list;
+  }
+
+  function resolveAccountQr(account, opts) {
+    const entries = parseAccountQrMap(opts.accountQrMapText);
+    const accNorm = String(account || '').trim().toLowerCase();
+    if (accNorm && entries.length) {
+      const exact = entries.find(e => e.key === accNorm);
+      const hit = exact || entries.find(e => accNorm.includes(e.key) || e.key.includes(accNorm));
+      if (hit) {
+        return {
+          storeName: hit.storeName || account || opts.storeName,
+          url: hit.url,
+          cta: hit.cta || opts.storeQrCta,
+          matched: true,
+        };
+      }
+    }
+    return {
+      storeName: opts.storeName,
+      url: opts.storeQrUrl,
+      cta: opts.storeQrCta,
+      matched: false,
+    };
+  }
+
   return {
     formatNowStamp,
     measureCaptionTable,
     drawCaptionTable,
     drawStoreQrCard,
     drawMiniQrCanvas,
+    parseAccountQrMap,
+    resolveAccountQr,
     wrapWords,
   };
 })();

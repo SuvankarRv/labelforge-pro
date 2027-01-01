@@ -124,6 +124,46 @@ window.LCPDetect = (() => {
     return m ? m[1].toUpperCase() : '';
   }
 
+  const MONTHS = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+
+  function normalizeDateToIso(raw) {
+    if (!raw) return '';
+    const s = String(raw).trim();
+    let m = s.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/);
+    if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    m = s.match(/^(\d{1,2})[.\-\/](\d{1,2})[.\-\/](\d{4})$/);
+    if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    m = s.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{4})$/);
+    if (m && MONTHS[m[2].toLowerCase()]) return `${m[3]}-${MONTHS[m[2].toLowerCase()]}-${m[1].padStart(2, '0')}`;
+    return '';
+  }
+
+  function extractShipDate(items) {
+    const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+    const reList = [
+      /(?:Ship\s*(?:By|Date)|Dispatch\s*(?:By|Date)|Expected\s+Ship(?:ping)?\s*Date)\s*:?\s*(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{4}|\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}|\d{1,2}[\s\-][A-Za-z]{3}[a-z]*[\s\-,]+\d{4})/i,
+      /(?:Order\s+Date|Invoice\s+Date)\s*:?\s*(\d{1,2}[.\-\/]\d{1,2}[.\-\/]\d{4}|\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}|\d{1,2}[\s\-][A-Za-z]{3}[a-z]*[\s\-,]+\d{4})/i,
+    ];
+    for (const re of reList) {
+      const m = joined.match(re);
+      if (m && m[1]) {
+        const iso = normalizeDateToIso(m[1]);
+        if (iso) return iso;
+      }
+    }
+    return '';
+  }
+
+  function extractRoutingCode(items) {
+    const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+    const labeled = joined.match(/(?:Destination\s+Code|Routing\s+Code|Route\s+Code|Sort\s+Code|Station\s+Code|Hub\s+Code|Dest\.?\s*Code)\s*:?\s*([A-Z0-9][A-Z0-9\/\-]{2,20})/i);
+    if (labeled && labeled[1] && !/^(CODE|NO|NA|ID)$/i.test(labeled[1])) return labeled[1].toUpperCase();
+    // Look for common slash-delimited courier routing codes (e.g. W/S-26/2B/506 or DEL/04/A)
+    const slash = joined.match(/\b([A-Z]{1,4}\/[A-Z0-9\-]{1,6}(?:\/[A-Z0-9\-]{1,6}){1,3})\b/);
+    if (slash && slash[1] && !/^RS\/|^\d+\/\d+\/\d+$/i.test(slash[1])) return slash[1].toUpperCase();
+    return '';
+  }
+
   function findHeadingItem(items, re) {
     const direct = items.find(it => re.test(it.str));
     if (direct) return direct;
@@ -677,6 +717,8 @@ window.LCPDetect = (() => {
     detectRepeatOrders,
     extractAwbNumber,
     extractOrderOrAwbKeys,
+    extractShipDate,
+    extractRoutingCode,
     extractGenericProducts,
     extractFlipkartProducts,
     extractAmazonProducts,
