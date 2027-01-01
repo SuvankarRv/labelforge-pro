@@ -8,7 +8,7 @@
   <link rel="apple-touch-icon" href="assets/icon.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#db2777" />
-  <link rel="stylesheet" href="styles.css?v=4.7" />
+  <link rel="stylesheet" href="styles.css?v=4.8" />
 </head>
 <body data-market="meesho">
   <!-- Ambient 3D floating orbs -->
@@ -23,7 +23,7 @@
     <div class="brand">
       <div class="brand-logo-wrap"><div class="brand-logo"><img src="assets/icon.png" alt="CropMate logo" /></div></div>
       <div>
-        <h1 id="toolTitle">CropMate <span class="ver-pill" id="versionPill" title="Click to see What's New &amp; Bug Fixes">v4.7 · Open Source</span></h1>
+        <h1 id="toolTitle">CropMate <span class="ver-pill" id="versionPill" title="Click to see What's New &amp; Bug Fixes">v4.8 · Open Source</span></h1>
         <small id="toolSubtitle">Meesho Label Cropper · Auto-crop, bold SKU caption &amp; direct print</small>
       </div>
     </div>
@@ -443,6 +443,16 @@
     </main>
   </div>
 
+  <!-- Subtle App Footer -->
+  <footer class="app-footer" aria-label="CropMate links and support">
+    <div>CropMate · Built by <strong>Suvankar</strong> · MIT License · Independent open-source tool</div>
+    <div class="app-footer-links">
+      <a id="footerFeedbackLink" href="mailto:coktultulp2@gmail.com?subject=CropMate%20Feedback%20%2F%20Bug%20Report">Feedback &amp; Bug Report (coktultulp2@gmail.com)</a>
+      <a href="https://github.com/SuvankarRv/labelforge-pro/issues" target="_blank" rel="noopener">GitHub Issues</a>
+      <button type="button" class="link-muted-btn" id="openAboutDisclaimerBtn">Disclaimer &amp; Notices</button>
+    </div>
+  </footer>
+
   <!-- Zoom Preview Modal -->
   <div class="modal-backdrop" id="previewModal">
     <div class="modal wide">
@@ -551,7 +561,7 @@
             <div class="about-logo-badge"><img src="assets/logo-full.png" alt="CropMate logo" /></div>
             <div>
               <h4>CropMate</h4>
-              <p id="aboutVersionLine">Open-Source Smart Shipping Label Studio · Version 4.7</p>
+              <p id="aboutVersionLine">Open-Source Smart Shipping Label Studio · Version 4.8</p>
               <div class="about-tags">
                 <span class="about-tag">MIT License</span>
                 <span class="about-tag">100% Client-Side</span>
@@ -626,10 +636,35 @@
           </p>
           <strong>Built with:</strong>
           <ul>
-            <li><b>pdf-lib</b> (MIT) — Vector PDF cropping, imposition, captioning, and summary generation.</li>
-            <li><b>PDF.js</b> (Apache 2.0) — High-accuracy text coordinate extraction and thumbnail rendering.</li>
-            <li><b>qrcode-generator</b> (MIT) — Crisp offline vector QR code generation.</li>
+            <li><b>pdf-lib</b> (MIT; bundles <code>tslib</code> under Apache 2.0) — Vector PDF cropping, imposition, captioning, and summary generation.</li>
+            <li><b>PDF.js</b> (Apache 2.0, Mozilla Foundation) — High-accuracy text coordinate extraction and thumbnail rendering.</li>
+            <li><b>qrcode-generator</b> (MIT, Kazuhiko Arase) — Crisp offline vector QR code generation.</li>
           </ul>
+          <p style="margin:0.45rem 0 0;color:var(--muted);font-size:0.78rem;">
+            Full notices and license texts: <a href="vendor/THIRD_PARTY_NOTICES.txt" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700;">vendor/THIRD_PARTY_NOTICES.txt</a>
+          </p>
+        </div>
+
+        <div class="about-section-title" id="aboutFeedbackSection">Feedback &amp; Bug Report</div>
+        <div class="run-methods support-card">
+          <p style="margin:0;color:var(--muted);">
+            Found a bug, label-cropping issue, or have a feature idea? Please email or open an issue on GitHub — remember not to attach private customer details if unnecessary.
+          </p>
+          <div class="support-actions">
+            <a class="btn btn-sm" id="aboutFeedbackMailBtn" href="mailto:coktultulp2@gmail.com?subject=CropMate%20v4.8%20Feedback%20%2F%20Bug%20Report" style="text-decoration:none;">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              coktultulp2@gmail.com
+            </a>
+            <button type="button" class="btn btn-secondary btn-sm" id="copySupportEmailBtn">Copy Email</button>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/SuvankarRv/labelforge-pro/issues" target="_blank" rel="noopener" style="text-decoration:none;">Report on GitHub Issues</a>
+          </div>
+        </div>
+
+        <div class="about-section-title" id="aboutDisclaimerSection">Trademark &amp; Affiliation Disclaimer</div>
+        <div class="run-methods disclaimer-box">
+          <p style="margin:0;color:var(--muted);">
+            CropMate is an independent open-source tool and is <b>not affiliated with, endorsed by, or sponsored by</b> Meesho, Flipkart, Amazon, Snapdeal, or AJIO. Their names and stylized marks belong to their respective owners and are used solely to identify supported shipping label PDF formats.
+          </p>
         </div>
 
         <div class="about-section-title">Privacy-Friendly Analytics (Cloudflare Web Analytics)</div>
@@ -763,11 +798,11 @@ SOFTWARE.</pre>
   <script src="vendor/qrcode.js"></script>
 
   <!-- App Modules -->
-  <script src="js/detect.js?v=4.7"></script>
-  <script src="js/caption.js?v=4.7"></script>
-  <script src="js/engine.js?v=4.7"></script>
-  <script src="js/grid.js?v=4.7"></script>
-  <script src="js/app.js?v=4.7"></script>
+  <script src="js/detect.js?v=4.8"></script>
+  <script src="js/caption.js?v=4.8"></script>
+  <script src="js/engine.js?v=4.8"></script>
+  <script src="js/grid.js?v=4.8"></script>
+  <script src="js/app.js?v=4.8"></script>
   <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "5e17c1dfff0148c7aa85878171f12065"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>

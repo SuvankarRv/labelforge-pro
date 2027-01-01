@@ -26,9 +26,19 @@ CropMate is a free, open-source, 100% client-side shipping label cropper and for
 - **Source & Build:** Pure Android SDK project in `android/` — run `CROPMATE_KEYSTORE_PASS=... bash android/build_apk.sh` to build and sign a new APK.
 
 ## Open-Source Libraries
-- **pdf-lib** (MIT License)
-- **PDF.js** (Apache License 2.0)
-- **qrcode-generator** (MIT License)
+- **pdf-lib** (MIT License; bundles `tslib` under Apache 2.0)
+- **PDF.js** (Apache License 2.0, Mozilla Foundation)
+- **qrcode-generator** (MIT License, Kazuhiko Arase)
+
+See [vendor/THIRD_PARTY_NOTICES.txt](vendor/THIRD_PARTY_NOTICES.txt) for full third-party license notices.
+
+## Feedback & Bug Report
+Found a bug, label-cropping issue, or have a feature suggestion?
+- **Email:** coktultulp2@gmail.com
+- **GitHub Issues:** https://github.com/SuvankarRv/labelforge-pro/issues
+
+## Trademark Disclaimer
+CropMate is an independent open-source tool and is not affiliated with, endorsed by, or sponsored by Meesho, Flipkart, Amazon, Snapdeal, or AJIO. Their names and stylized marks belong to their respective owners and are used solely to identify supported shipping label PDF formats.
 
 ## License
 Released under the [MIT License](LICENSE). Copyright (c) 2027 Suvankar.

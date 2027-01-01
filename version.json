@@ -1,11 +1,23 @@
 {
-  "webVersion": "4.7",
+  "webVersion": "4.8",
   "releaseDate": "2027-01-01",
   "apkVersionCode": 2,
   "apkVersionName": "1.1.0",
   "apkUrl": "https://suvankarrv.github.io/labelforge-pro/downloads/CropMate.apk",
-  "releaseNotes": "Automatic version sync plus What's New & What's Fixed changelog on both website and Android app.",
+  "releaseNotes": "Added Feedback & Bug Report contact, third-party library notices, and trademark disclaimer.",
   "changelog": [
+    {
+      "version": "4.8",
+      "date": "2027-01-01",
+      "added": [
+        "Feedback & Bug Report section in About & Guide and footer with direct email (coktultulp2@gmail.com), copy-email button, and GitHub Issues link",
+        "Trademark & affiliation disclaimer clarifying CropMate is independent of Meesho, Flipkart, Amazon, Snapdeal, and AJIO",
+        "Third-party open-source license notices file (vendor/THIRD_PARTY_NOTICES.txt) for pdf-lib, tslib, PDF.js, and qrcode-generator"
+      ],
+      "fixed": [
+        "Mobile sidebar CSS cascade order so settings no longer stay sticky behind upload/action cards on narrow screens"
+      ]
+    },
     {
       "version": "4.7",
       "date": "2027-01-01",

@@ -59,7 +59,7 @@
   let cropDrawer = null;
   let activePrintUrl = null;
   let opSeq = 0;
-  let liveWebVersion = '4.7';
+  let liveWebVersion = '4.8';
   let liveChangelogData = null;
 
   const $ = id => document.getElementById(id);
@@ -928,6 +928,46 @@
     });
   }
 
+  const SUPPORT_EMAIL = 'coktultulp2@gmail.com';
+  function updateSupportMailtoLinks() {
+    const subject = encodeURIComponent(`CropMate v${liveWebVersion} Feedback / Bug Report`);
+    const body = encodeURIComponent(`App version: v${liveWebVersion}\nMarketplace / Tool: \nDevice / Browser: \n\nDescribe your feedback or bug:\n`);
+    const href = `mailto:${SUPPORT_EMAIL}?subject=${subject}&body=${body}`;
+    const aboutLink = $('aboutFeedbackMailBtn');
+    if (aboutLink) aboutLink.setAttribute('href', href);
+    const footerLink = $('footerFeedbackLink');
+    if (footerLink) footerLink.setAttribute('href', href);
+  }
+  updateSupportMailtoLinks();
+
+  const copyEmailBtn = $('copySupportEmailBtn');
+  if (copyEmailBtn) {
+    copyEmailBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(SUPPORT_EMAIL);
+        toast(`Copied email: ${SUPPORT_EMAIL}`);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = SUPPORT_EMAIL;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); toast(`Copied email: ${SUPPORT_EMAIL}`); } catch { toast(SUPPORT_EMAIL); }
+        ta.remove();
+      }
+    });
+  }
+
+  const openDisclaimerBtn = $('openAboutDisclaimerBtn');
+  if (openDisclaimerBtn) {
+    openDisclaimerBtn.addEventListener('click', () => {
+      openModal('aboutModal');
+      const sec = $('aboutDisclaimerSection');
+      if (sec) setTimeout(() => sec.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    });
+  }
+
   async function syncVersionManifest() {
     if (location.protocol !== 'https:' && location.protocol !== 'http:') return;
     try {
@@ -939,6 +979,7 @@
       liveChangelogData = data;
       liveWebVersion = String(data.webVersion);
       renderVersionPill();
+      updateSupportMailtoLinks();
 
       const aboutVer = $('aboutVersionLine');
       if (aboutVer) aboutVer.textContent = `Open-Source Smart Shipping Label Studio · Version ${liveWebVersion}`;
