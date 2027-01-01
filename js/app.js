@@ -37,7 +37,7 @@
     messageBold: true,
     showPageNumber: false,
     showStoreQr: false,
-    storeName: 'MONDAL__STORE',
+    storeName: 'Your Store',
     storeQrUrl: 'https://www.meesho.com',
     storeQrCta: 'Follow our page',
     keepInvoice: true,
@@ -62,7 +62,9 @@
   function loadSettings() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { ...DEFAULT_OPTS, ...saved };
+      const merged = { ...DEFAULT_OPTS, ...saved };
+      if (merged.storeName === 'MONDAL__STORE') merged.storeName = 'Your Store';
+      return merged;
     } catch {
       return { ...DEFAULT_OPTS };
     }

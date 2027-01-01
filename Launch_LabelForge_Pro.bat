@@ -6,7 +6,8 @@ setlocal
 cd /d "%~dp0"
 echo ===================================================
 echo   LabelForge Pro - Smart Shipping Label Studio
-echo   Built by Dharmadas Mandal (MONDAL__STORE)
+echo   Built by Suvankar Roychoudhury
+echo   GitHub: https://github.com/SuvankarRv/labelforge-pro
 echo   100%% Offline Browser Processing - No Upload
 echo ===================================================
 echo.

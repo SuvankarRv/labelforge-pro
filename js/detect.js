@@ -43,7 +43,7 @@ window.LCPDetect = (() => {
 
   function detectAccount(items) {
     const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
-    const sold = joined.match(/Sold\s*by\s*:?\s*([A-Za-z0-9_.\-&\s]{3,40}?)(?:\s+GSTIN|\s+MONDAL|\s+Return|\s+Address|\s+,|$)/i);
+    const sold = joined.match(/Sold\s*by\s*:?\s*([A-Za-z0-9_.\-&\s]{3,40}?)(?:\s+GSTIN|\s+Return|\s+Address|\s+,|$)/i);
     if (sold && sold[1]) return sold[1].trim();
     const ret = joined.match(/If undelivered,?\s*return to:?\s*([A-Za-z0-9_.\-&]+)/i);
     if (ret && ret[1]) return ret[1].trim();

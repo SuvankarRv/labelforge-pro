@@ -1,6 +1,6 @@
 # LabelForge Pro — 3D Smart Shipping Label Studio
 
-Built by **Dharmadas Mandal (MONDAL__STORE)**.  
+Built by **Suvankar Roychoudhury** · GitHub: https://github.com/SuvankarRv/labelforge-pro  
 100% offline HTML/CSS/JS shipping label studio — no uploads, no login, no limits.
 
 ## How to Run (4 Options)
