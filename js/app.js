@@ -58,6 +58,7 @@
   let cropTargetIdx = 0;
   let cropDrawer = null;
   let activePrintUrl = null;
+  let opSeq = 0;
 
   const $ = id => document.getElementById(id);
 
@@ -111,7 +112,7 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.3 · Open Source</span>';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.4 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -430,11 +431,15 @@
       return;
     }
 
+    const mySeq = ++opSeq;
     setProgress(0.1);
     setStatus(`Reading ${valid.length} PDF file(s)...`);
 
     try {
-      const incoming = await window.LCPEngine.ingestFiles(valid, opts.toolMode, opts, p => setProgress(p));
+      const incoming = await window.LCPEngine.ingestFiles(valid, opts.toolMode, opts, p => {
+        if (mySeq === opSeq) setProgress(p);
+      });
+      if (mySeq !== opSeq) return;
       if (append && records.length) {
         const maxOrig = records.reduce((m, r) => Math.max(m, r.origIndex || 0), -1);
         incoming.forEach((r, idx) => { r.origIndex = maxOrig + 1 + idx; });
@@ -651,6 +656,7 @@
 
     document.querySelectorAll('.tool-tab').forEach(tab => {
       tab.addEventListener('click', async () => {
+        const mySeq = ++opSeq;
         opts.toolMode = tab.dataset.tool;
         saveSettings();
         syncUiFromOpts();
@@ -662,7 +668,9 @@
             if (!seenKeys.has(k)) { seenKeys.add(k); seenFiles.push({ name: r.fileName, bytes: r.fileBytes }); }
           });
           selectedIds.clear();
-          records = await window.LCPEngine.ingestFiles(seenFiles, opts.toolMode, opts);
+          const reprocessed = await window.LCPEngine.ingestFiles(seenFiles, opts.toolMode, opts);
+          if (mySeq !== opSeq) return;
+          records = reprocessed;
           await rebuildPreviewAndGrid();
           toast(`Switched to ${opts.toolMode.toUpperCase()} — reprocessed ${records.length} page(s)`);
         }
@@ -774,6 +782,7 @@
     $('statRisk').addEventListener('click', openRiskModal);
     $('manualCropOpenBtn').addEventListener('click', () => openCropModal(0));
     $('clearBtn').addEventListener('click', () => {
+      opSeq++;
       records = [];
       selectedIds.clear();
       lastNaturalBytes = null;
