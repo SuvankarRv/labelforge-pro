@@ -368,7 +368,10 @@ svg.ico {
 .workspace.no-sidebar { grid-template-columns: 1fr; }
 .workspace.no-sidebar .sidebar { display: none; }
 
-@media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+@media (max-width: 960px) {
+  .workspace { grid-template-columns: 1fr; padding: 0.85rem 0.85rem 2rem; }
+  .sidebar { position: static; max-height: none; overflow: visible; }
+}
 
 /* Elevated Card */
 .card {
@@ -766,7 +769,7 @@ svg.ico {
 .page-meta { padding: 0.56rem 0.66rem; border-top: 1px solid var(--border); font-size: 0.76rem; }
 .page-sku { font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .page-info-row { display: flex; justify-content: space-between; align-items: center; margin-top: 0.22rem; color: var(--muted); font-size: 0.71rem; }
-.qt-pill { padding: 0.12rem 0.44rem; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 800; }
+.qt-pill { padding: 0.12rem 0.44rem; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-weight: 800; white-space: nowrap; flex-shrink: 0; }
 .qt-pill.multi { background: #111827; color: #fff; }
 
 /* 6-column Crisp SVG Icon Toolbar */
@@ -928,6 +931,105 @@ svg.ico {
 .toast.show { opacity: 1; transform: translateY(0); }
 
 .empty-hint { text-align: center; color: var(--muted); font-size: 0.86rem; padding: 1.5rem 0.5rem; }
+
+/* Mobile App Download Popup */
+.mobile-app-card {
+  max-width: 470px;
+}
+.mobile-app-card .modal-head {
+  flex-wrap: nowrap;
+}
+.mobile-app-card .modal-head h3 {
+  font-size: 0.94rem;
+  line-height: 1.25;
+}
+.mobile-app-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.95rem 1rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--accent-soft), rgba(99, 102, 241, 0.08));
+  border: 1px solid var(--border);
+  margin-bottom: 0.9rem;
+}
+.mobile-app-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  background: #fff;
+  padding: 5px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.14);
+  flex-shrink: 0;
+}
+.mobile-app-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.mobile-app-features {
+  margin: 0.5rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.mobile-app-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+.mobile-app-dismiss-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+.link-muted-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.25rem 0.4rem;
+  text-decoration: underline;
+}
+.link-muted-btn:hover { color: var(--text); }
+
+/* Mobile-screen friendly layout polish */
+@media (max-width: 640px) {
+  body { padding: 0.55rem 0.6rem 1.25rem; }
+  .topbar { position: static; gap: 0.55rem; padding: 0.6rem 0.72rem; border-radius: 14px; }
+  .brand-logo-wrap { width: 40px; height: 40px; }
+  .brand h1 { font-size: 1.05rem; }
+  .brand small { font-size: 0.72rem; }
+  .topbar-right { width: 100%; justify-content: flex-start; gap: 0.4rem; }
+  .filename-wrap { flex: 1 1 100%; }
+  .filename-wrap input { width: 100%; min-width: 0; }
+  .tool-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 0.35rem;
+  }
+  .tool-bar::-webkit-scrollbar { display: none; }
+  .tool-tab { flex: 0 0 auto; padding: 0.46rem 0.72rem; font-size: 0.78rem; }
+  .action-bar { padding: 0.7rem 0.75rem; }
+  .action-buttons { width: 100%; }
+  .action-buttons .btn { flex: 1 1 auto; justify-content: center; min-height: 40px; }
+  .page-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .page-tools button { padding: 0.62rem 0; min-height: 38px; }
+  .page-select-cb { width: 20px; height: 20px; }
+  .modal-backdrop { padding: 0.5rem; }
+  .modal { border-radius: 15px; max-height: 94vh; }
+  .modal-head, .modal-body, .modal-foot { padding: 0.8rem 0.9rem; }
+  .toast { left: 0.75rem; right: 0.75rem; bottom: 0.75rem; text-align: center; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

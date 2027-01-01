@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CropMate — Offline</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 1.5rem;
+      text-align: center;
+    }
+    .card {
+      max-width: 360px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 18px;
+      padding: 1.8rem 1.4rem;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+    }
+    h1 { margin: 0 0 0.5rem; font-size: 1.35rem; color: #db2777; }
+    p { margin: 0 0 1.25rem; font-size: 0.92rem; color: #475569; line-height: 1.45; }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 0.78rem 1.4rem;
+      background: #db2777;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>No Internet Connection</h1>
+    <p>CropMate needs internet once to load the latest version and check for updates. Your PDFs stay 100% private on your phone.</p>
+    <button onclick="if(window.CropMateNative){window.CropMateNative.reloadLiveSite();}else{location.href='https://suvankarrv.github.io/labelforge-pro/';}">Retry</button>
+  </div>
+</body>
+</html>

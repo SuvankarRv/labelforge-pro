@@ -112,7 +112,7 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.4 · Open Source</span>';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.5 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -239,7 +239,25 @@
     allSel.textContent = (records.length > 0 && count === records.length) ? 'All Selected' : 'Select All';
   }
 
+  function bytesToBase64(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const chunk = 0x8000;
+    let bin = '';
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  function isAndroidNativeApp() {
+    try { return Boolean(window.CropMateNative && window.CropMateNative.isNativeApp && window.CropMateNative.isNativeApp()); } catch { return false; }
+  }
+
   function triggerBlobDownload(bytes, filename) {
+    if (isAndroidNativeApp() && window.CropMateNative.saveBase64Pdf) {
+      window.CropMateNative.saveBase64Pdf(bytesToBase64(bytes), filename);
+      return;
+    }
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -251,8 +269,13 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  // Direct print inside a hidden iframe (avoids popup blockers); falls back to new tab if browser blocks iframe PDF print
+  // Direct print inside a hidden iframe (avoids popup blockers); uses Android PrintManager inside APK
   function printPdfBytes(bytes, labelText) {
+    if (isAndroidNativeApp() && window.CropMateNative.printBase64Pdf) {
+      window.CropMateNative.printBase64Pdf(bytesToBase64(bytes), labelText);
+      setStatus(`Opened Android print dialog for ${labelText}.`);
+      return;
+    }
     if (activePrintUrl) {
       try { URL.revokeObjectURL(activePrintUrl); } catch {}
     }
@@ -845,25 +868,59 @@
   bindEvents();
   updateStatsAndButtons();
 
-  // PWA install prompt & offline service worker (skipped on file:// so direct opening stays error-free)
+  // PWA install prompt & Mobile App download popup
   let deferredInstallPrompt = null;
   const installBtn = $('installAppBtn');
+  const popupInstallBtn = $('popupInstallPwaBtn');
+  const mobileAppBtn = $('openMobileAppBtn');
+  const MOBILE_POPUP_KEY = 'cropmate_hide_mobile_popup_v1';
+
+  if (isAndroidNativeApp()) {
+    if (mobileAppBtn) mobileAppBtn.style.display = 'none';
+  } else {
+    if (mobileAppBtn) {
+      mobileAppBtn.addEventListener('click', () => openModal('mobileAppModal'));
+    }
+    const dontShowBtn = $('dontShowMobileAppBtn');
+    if (dontShowBtn) {
+      dontShowBtn.addEventListener('click', () => {
+        try { localStorage.setItem(MOBILE_POPUP_KEY, '1'); } catch {}
+        closeModal('mobileAppModal');
+        toast('Mobile app popup hidden. You can still use Android App in the header.');
+      });
+    }
+    // Gentle popup for website visitors (desktop & mobile web), never shown inside APK
+    try {
+      if (!localStorage.getItem(MOBILE_POPUP_KEY) && (location.protocol === 'https:' || location.protocol === 'http:')) {
+        setTimeout(() => {
+          if (!document.querySelector('.modal-backdrop.open')) {
+            openModal('mobileAppModal');
+          }
+        }, 1100);
+      }
+    } catch {}
+  }
+
   window.addEventListener('beforeinstallprompt', e => {
     e.preventDefault();
     deferredInstallPrompt = e;
-    if (installBtn) installBtn.style.display = 'inline-flex';
+    if (installBtn && !isAndroidNativeApp()) installBtn.style.display = 'inline-flex';
+    if (popupInstallBtn && !isAndroidNativeApp()) popupInstallBtn.style.display = 'inline-flex';
   });
-  if (installBtn) {
-    installBtn.addEventListener('click', async () => {
-      if (!deferredInstallPrompt) return;
-      deferredInstallPrompt.prompt();
-      try { await deferredInstallPrompt.userChoice; } catch {}
-      deferredInstallPrompt = null;
-      installBtn.style.display = 'none';
-    });
-  }
+  const handlePwaInstall = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null;
+    if (installBtn) installBtn.style.display = 'none';
+    if (popupInstallBtn) popupInstallBtn.style.display = 'none';
+    closeModal('mobileAppModal');
+  };
+  if (installBtn) installBtn.addEventListener('click', handlePwaInstall);
+  if (popupInstallBtn) popupInstallBtn.addEventListener('click', handlePwaInstall);
   window.addEventListener('appinstalled', () => {
     if (installBtn) installBtn.style.display = 'none';
+    if (popupInstallBtn) popupInstallBtn.style.display = 'none';
   });
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
