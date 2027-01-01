@@ -1,8 +1,9 @@
-/* Per-marketplace coordinate-based PDF detection, sorting, SKU grouping & fake order alerts */
+/* Per-marketplace coordinate-based PDF detection, sorting, SKU grouping & repeat/COD alerts */
 window.LCPDetect = (() => {
   const COURIERS = [
     'Xpress Bees', 'Delhivery', 'Shadowfax', 'Valmo',
-    'Ecom Express', 'DTDC', 'Blue Dart', 'Ekart', 'Amazon', 'ATS',
+    'Ecom Express', 'DTDC', 'Blue Dart', 'Ekart', 'E-Kart',
+    'Amazon', 'ATS', 'FedEx', 'Gati', 'Aramex',
   ];
 
   const SIZE_RANK = {
@@ -33,35 +34,51 @@ window.LCPDetect = (() => {
       }));
   }
 
+  function groupItemsIntoLines(items, tolerance = 4) {
+    const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x);
+    const lines = [];
+    for (const it of sorted) {
+      let line = lines.find(l => Math.abs(l.y - it.y) <= tolerance);
+      if (!line) {
+        line = { y: it.y, items: [] };
+        lines.push(line);
+      }
+      line.items.push(it);
+    }
+    lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
+    return lines;
+  }
+
   function detectCourier(items) {
     const joined = items.map(i => i.str).join(' ');
     for (const c of COURIERS) {
-      if (new RegExp(c.replace(/\s+/g, '\\s*'), 'i').test(joined)) return c;
+      if (new RegExp(c.replace(/\s+/g, '\\s*'), 'i').test(joined)) {
+        return c === 'E-Kart' ? 'Ekart' : c;
+      }
     }
     return 'Other';
   }
 
   function detectAccount(items) {
     const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
-    const sold = joined.match(/Sold\s*by\s*:?\s*([A-Za-z0-9_.\-&\s]{3,40}?)(?:\s+GSTIN|\s+Return|\s+Address|\s+,|$)/i);
+    const sold = joined.match(/Sold\s*by\s*:?\s*([A-Za-z0-9_.\-&\s]{3,42}?)(?:\s+GSTIN|\s+PAN|\s+Return|\s+Address|\s+Regd|\s+,|$)/i);
     if (sold && sold[1]) return sold[1].trim();
     const ret = joined.match(/If undelivered,?\s*return to:?\s*([A-Za-z0-9_.\-&]+)/i);
     if (ret && ret[1]) return ret[1].trim();
     return '';
   }
 
-  function detectBuyerAndCod(items, pageHeight) {
+  function detectBuyerAndCod(items) {
     const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
-    const isCod = /\bCOD\b|Cash\s+on\s+Delivery/i.test(joined);
-    // Grab top-left Customer Address name + address lines (Meesho)
-    const custHdr = items.find(it => /^Customer\s+Address$/i.test(it.str));
+    const isCod = /\bCOD\b|Cash\s+on\s+Delivery|Pay\s+on\s+Delivery|Amount\s+to\s+collect/i.test(joined);
+    const custHdr = items.find(it => /^(Customer\s+Address|Shipping\s+Address|Ship\s+To|Deliver\s+To|Buyer\s+Address)\b/i.test(it.str));
     let buyerName = '';
     let buyerAddress = '';
     if (custHdr) {
       const below = items
-        .filter(it => it.x < custHdr.x + 190 && it.y < custHdr.y - 2 && it.y > custHdr.y - 105)
+        .filter(it => it.x < custHdr.x + 210 && it.x >= custHdr.x - 15 && it.y < custHdr.y - 2 && it.y > custHdr.y - 110)
         .sort((a, b) => b.y - a.y || a.x - b.x);
-      const stopIdx = below.findIndex(it => /If\s+undelivered/i.test(it.str));
+      const stopIdx = below.findIndex(it => /If\s+undelivered|Billing\s+Address|Sold\s+by|AWB|Order\s+ID/i.test(it.str));
       const slice = stopIdx >= 0 ? below.slice(0, stopIdx) : below;
       if (slice.length) {
         buyerName = slice[0].str;
@@ -79,6 +96,35 @@ window.LCPDetect = (() => {
     return { isCod, buyerName: sanitizeText(buyerName), buyerAddress: sanitizeText(buyerAddress), pin, phone };
   }
 
+  function extractOrderOrAwbKeys(items) {
+    const joined = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+    const keys = new Set();
+    const patterns = [
+      /(?:AWB|Tracking|Waybill)\s*(?:No\.?|Number|#|:)?\s*([A-Z0-9\-]{8,24})/gi,
+      /(?:Order|Suborder|Sub-?Order|PO|Purchase\s+Order)\s*(?:No\.?|ID|Number|#|:)?\s*([A-Z0-9_\-]{8,28})/gi,
+      /\b(FMPP\d{6,}|OD\d{12,}|AJ\d{8,}|\d{3}-\d{7}-\d{7})\b/gi,
+      /\b([A-Z]{2,4}\d{8,14})\b/g,
+      /\b(\d{11,18})\b/g,
+    ];
+    for (const re of patterns) {
+      let m;
+      while ((m = re.exec(joined)) !== null) {
+        const val = (m[1] || m[0]).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (val.length >= 8) keys.add(val);
+      }
+    }
+    return [...keys];
+  }
+
+  function extractAwbNumber(items) {
+    const joined = items.map(i => i.str).join(' ');
+    const explicit = joined.match(/(?:AWB|Waybill|Tracking)\s*(?:No\.?|Number|#|:)?\s*([A-Z0-9\-]{8,22})/i);
+    if (explicit && explicit[1]) return explicit[1].trim().toUpperCase();
+    const m = joined.match(/\b(FMPP\d{6,}|AJ\d{8,}|[A-Z]{2,4}\d{8,14}|\d{11,16})\b/);
+    return m ? m[1].toUpperCase() : '';
+  }
+
+  /* ---------- MEESHO ---------- */
   function extractMeeshoProducts(items, taxItem) {
     const pdItem = items.find(it => /^Product\s+Details$/i.test(it.str));
     if (!pdItem) return null;
@@ -160,6 +206,93 @@ window.LCPDetect = (() => {
       : null;
   }
 
+  /* ---------- FLIPKART (E-Kart) ---------- */
+  function extractFlipkartProducts(items) {
+    // 1. Try table column detection ("SKU ID" | "Description" | "Qty")
+    const skuHdr = items.find(it => /^(SKU\s*ID|Seller\s*SKU|SKU)$/i.test(it.str));
+    if (skuHdr) {
+      const hdrRow = items.filter(it => Math.abs(it.y - skuHdr.y) <= 5);
+      const qtyHdr = hdrRow.find(it => /^(Qty|QTY|Quantity)$/i.test(it.str));
+      const descHdr = hdrRow.find(it => /^(Description|Product|Item)$/i.test(it.str));
+      const sizeHdr = hdrRow.find(it => /^Size$/i.test(it.str));
+      const rowBelow = items.filter(it => it.y < skuHdr.y - 4 && it.y > skuHdr.y - 55);
+      if (rowBelow.length) {
+        const lines = groupItemsIntoLines(rowBelow, 4);
+        const products = [];
+        for (const l of lines) {
+          const lineStr = l.items.map(x => x.str).join(' ');
+          if (/Total|TAX\s+INVOICE|Sold\s+By|Billing|Shipping|GST|Handover|Not\s+for\s+resale/i.test(lineStr)) break;
+          const skuItems = l.items.filter(it => {
+            if (qtyHdr && it.x >= qtyHdr.x - 10) return false;
+            if (descHdr && descHdr.x > skuHdr.x && it.x >= descHdr.x - 8) return false;
+            if (sizeHdr && sizeHdr.x > skuHdr.x && it.x >= sizeHdr.x - 8) return false;
+            return it.x >= skuHdr.x - 12;
+          });
+          const qtyItems = qtyHdr ? l.items.filter(it => Math.abs(it.x - qtyHdr.x) <= 22 && /^\d{1,3}$/.test(it.str)) : [];
+          const sizeItems = sizeHdr ? l.items.filter(it => Math.abs(it.x - sizeHdr.x) <= 28) : [];
+          const sku = skuItems.map(x => x.str).join(' ').replace(/^[|\-:]+/, '').trim();
+          if (sku && sku.length >= 2 && !/^\d+$/.test(sku)) {
+            products.push({
+              sku,
+              size: sizeItems.map(x => x.str).join(' ').trim(),
+              qty: qtyItems[0]?.str || '1',
+              color: '',
+              orderNo: '',
+            });
+          }
+        }
+        if (products.length) return products;
+      }
+    }
+
+    // 2. Fallback: look for Flipkart "SKU ID | <SKU>" or "1 | <SKU> | ..." pattern
+    const clean = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+    const pipeMatch = clean.match(/SKU\s*(?:ID|Code)?\s*[:|]?\s*([A-Za-z0-9][A-Za-z0-9_\-./ ]{1,48}?)(?:\s+(?:QTY|Qty|Size|Color|Colour|Description|HSN|Rs\.?|\d+\.\d{2}|\|)|$)/i);
+    if (pipeMatch && pipeMatch[1]) {
+      const q = clean.match(/(?:QTY|Qty|Quantity)\s*[:|]?\s*(\d{1,3})\b/i);
+      const sz = clean.match(/Size\s*[:|]?\s*(Free Size|XXS|XS|S|M|L|XL|XXL|2XL|3XL|4XL|\d{1,2})\b/i);
+      return [{ sku: pipeMatch[1].trim(), size: sz?.[1] || '', qty: q?.[1] || '1', color: '', orderNo: '' }];
+    }
+
+    return extractGenericProducts(items);
+  }
+
+  /* ---------- AMAZON ---------- */
+  function extractAmazonProducts(items) {
+    const clean = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
+    const products = [];
+
+    // Amazon invoice format often puts SKU in parentheses: "( SKU_HERE )" right before HSN or Qty
+    const skuExplicit = clean.match(/SKU\s*[:\-]\s*([A-Za-z0-9_\-./ ]{2,45}?)(?:\s+(?:Qty|QTY|HSN|ASIN|Size|Color|Price|Total|\|)|$)/i);
+    if (skuExplicit && skuExplicit[1]) {
+      const q = clean.match(/(?:Qty|Quantity)\s*[:\-]?\s*(\d{1,3})\b/i);
+      const sz = clean.match(/Size\s*[:\-]?\s*(Free Size|XXS|XS|S|M|L|XL|XXL|2XL|3XL|\d{1,2})\b/i);
+      products.push({ sku: skuExplicit[1].trim(), size: sz?.[1] || '', qty: q?.[1] || '1', color: '', orderNo: '' });
+    }
+
+    if (!products.length) {
+      // Look for ASIN or bracketed SKU inside Description lines
+      const parenMatches = [...clean.matchAll(/\(\s*([A-Za-z0-9][A-Za-z0-9_\-]{2,28})\s*\)/g)]
+        .map(m => m[1])
+        .filter(s => !/^(IN|INR|RS|TAX|IGST|CGST|SGST|FREE|SIZE|ORIGINAL|DUPLICATE)$/i.test(s));
+      if (parenMatches.length) {
+        const q = clean.match(/(?:Qty|Quantity)\s*[:\-]?\s*(\d{1,3})\b/i);
+        products.push({ sku: parenMatches[0], size: '', qty: q?.[1] || '1', color: '', orderNo: '' });
+      }
+    }
+
+    if (!products.length) {
+      const asin = clean.match(/\b(B0[A-Z0-9]{8})\b/);
+      if (asin) {
+        const q = clean.match(/(?:Qty|Quantity)\s*[:\-]?\s*(\d{1,3})\b/i);
+        products.push({ sku: asin[1], size: '', qty: q?.[1] || '1', color: '', orderNo: '' });
+      }
+    }
+
+    return products.length ? products : extractGenericProducts(items);
+  }
+
+  /* ---------- GENERIC ---------- */
   function extractGenericProducts(items) {
     const clean = items.map(i => i.str).join(' ').replace(/\s+/g, ' ');
     let sku = '';
@@ -169,29 +302,34 @@ window.LCPDetect = (() => {
     let orderNo = '';
 
     const skuMatch =
-      clean.match(/SKU\s*(?:ID|Code|No\.?)?\s*:?\s*([A-Za-z0-9_\-./ ]{2,50}?)(?:\s+(?:Size|Free Size|Qty|Quantity|Color|Colour|Order|HSN|\|)|$)/i) ||
-      clean.match(/Product\s+ID\s*:?\s*([A-Za-z0-9_\-]+)/i);
+      clean.match(/SKU\s*(?:ID|Code|No\.?)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9_\-./ ]{1,50}?)(?:\s+(?:Size|Free Size|Qty|QTY|Quantity|Color|Colour|Order|HSN|Description|Price|Total|\|)|$)/i) ||
+      clean.match(/Style\s*(?:Code|ID)?\s*[:\-]?\s*([A-Za-z0-9_\-./]{2,36})/i) ||
+      clean.match(/Product\s+(?:ID|Code)\s*[:\-]?\s*([A-Za-z0-9_\-]+)/i);
     if (skuMatch && skuMatch[1]) sku = skuMatch[1].trim();
 
-    const qtyMatch = clean.match(/(?:Qty|Quantity|QTY)\s*:?\s*(\d{1,3})\b/i);
+    const qtyMatch = clean.match(/(?:Qty|Quantity|QTY|QT)\s*[:\-]?\s*(\d{1,3})\b/i);
     if (qtyMatch && qtyMatch[1]) qty = qtyMatch[1].trim();
 
-    const sizeMatch = clean.match(/Size\s*:?\s*(Free Size|XXS|XS|S|M|L|XL|XXL|2XL|3XL|4XL|5XL|\d{1,2})\b/i);
+    const sizeMatch = clean.match(/Size\s*[:\-]?\s*(Free Size|XXS|XS|S|M|L|XL|XXL|2XL|3XL|4XL|5XL|\d{1,2})\b/i);
     if (sizeMatch && sizeMatch[1]) size = sizeMatch[1].trim();
 
-    const colorMatch = clean.match(/(?:Color|Colour)\s*:?\s*([A-Za-z]{2,15})\b/i);
+    const colorMatch = clean.match(/(?:Color|Colour)\s*[:\-]?\s*([A-Za-z]{2,15})\b/i);
     if (colorMatch && colorMatch[1]) color = colorMatch[1].trim();
 
-    const orderMatch = clean.match(/(?:Order\s*(?:No|ID|Number)\.?|AWB)\s*:?\s*([A-Z0-9_\-]{6,28})/i);
+    const orderMatch = clean.match(/(?:Order\s*(?:No|ID|Number)\.?|Suborder|AWB)\s*[:\-]?\s*([A-Z0-9_\-]{6,28})/i);
     if (orderMatch && orderMatch[1]) orderNo = orderMatch[1].trim();
 
     return [{ sku: sku || 'SKU_NOT_FOUND', size, qty, color, orderNo }];
   }
 
+  /* ---------- MARKETPLACE DETECTORS ---------- */
   function detectMeesho(items, width, height) {
+    const joined = items.map(i => i.str).join(' ');
     const pdItem = items.find(it => /^Product\s+Details$/i.test(it.str));
     const taxItem = items.find(it => /^TAX\s+INVOICE$/i.test(it.str));
-    if (!pdItem && !taxItem) return null;
+    if (!pdItem && !(taxItem && /Original\s+For\s+Recipient|If\s+undelivered,\s*return\s+to|Meesho/i.test(joined))) {
+      return null;
+    }
 
     const products = extractMeeshoProducts(items, taxItem) || extractGenericProducts(items);
     const disclaimerItem = items.find(it => /Tax\s+is\s+not\s+payable/i.test(it.str));
@@ -212,94 +350,180 @@ window.LCPDetect = (() => {
     return {
       marketplace: 'meesho',
       detected: true,
-      cropRect: {
-        left: 0,
-        right: width,
-        top: height,
-        bottom: invoiceCropY !== null ? invoiceCropY : height * 0.30,
-      },
-      labelOnlyRect: {
-        left: 0,
-        right: width,
-        top: height,
-        bottom: Math.max(0, labelOnlyCropY),
-      },
+      cropRect: { left: 0, right: width, top: height, bottom: invoiceCropY !== null ? invoiceCropY : height * 0.30 },
+      labelOnlyRect: { left: 0, right: width, top: height, bottom: Math.max(0, labelOnlyCropY) },
       boxLeft: margin,
       boxRight: width - margin,
       margin,
       products,
       courier: detectCourier(items),
       account: detectAccount(items),
-      ...detectBuyerAndCod(items, height),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
     };
   }
 
   function detectFlipkart(items, width, height) {
     const joined = items.map(i => i.str).join(' ');
-    const isFlipkart = /E-?Kart|Flipkart|FMPP|OD\d{12,}/i.test(joined);
+    const isFlipkart = /Flipkart|E-?Kart|EKART|FMPP|OD\d{12,}|WS\s*Retail|Handover\s*to\s*E-?Kart|Regd\.\s*Address.*Bengaluru|Supermart/i.test(joined);
     if (!isFlipkart) return null;
 
-    // E-Kart narrow shipping label sits top-center on A4 with Tax Invoice below
-    const taxItem = items.find(it => /Tax\s+Invoice/i.test(it.str));
-    const bottomY = taxItem ? Math.min(height * 0.65, taxItem.y + 18) : height * 0.52;
+    // Locate the cut between shipping label (top) and Tax Invoice (bottom)
+    const invMarkers = items.filter(it =>
+      /^(Tax\s+Invoice|TAX\s+INVOICE|Bill\s+of\s+Supply|Cash\s+Memo)/i.test(it.str) &&
+      it.y < height * 0.72 && it.y > height * 0.25
+    ).sort((a, b) => b.y - a.y);
+
+    const soldBelow = items.filter(it =>
+      /^(Sold\s+By|Billing\s+Address|Tax\s+Invoice\s+No)/i.test(it.str) &&
+      it.y < height * 0.68 && it.y > height * 0.22
+    ).sort((a, b) => b.y - a.y);
+
+    let bottomY = height * 0.50;
+    if (invMarkers.length) {
+      bottomY = Math.min(height * 0.68, invMarkers[0].y + 18);
+    } else if (soldBelow.length) {
+      bottomY = Math.min(height * 0.68, soldBelow[0].y + 24);
+    }
+
+    // Keep invoice option cuts right under Total row if user enables Keep Tax Invoice
+    const invTotal = items
+      .filter(it => /^(Grand\s+Total|Total|Net\s+Total)$/i.test(it.str) && it.y < bottomY - 40)
+      .sort((a, b) => a.y - b.y);
+    const invBottomY = invTotal.length ? Math.max(0, invTotal[0].y - 18) : 0;
+
+    // Detect horizontal bounds of the E-Kart label box (narrow centered vs full-width)
     const labelItems = items.filter(it => it.y > bottomY);
-    const xs = labelItems.map(i => i.x);
-    const maxXs = labelItems.map(i => i.x + (i.w || 40));
-    const left = xs.length ? Math.max(0, Math.min(...xs) - 18) : width * 0.28;
-    const right = maxXs.length ? Math.min(width, Math.max(...maxXs) + 18) : width * 0.72;
-    const top = height;
-    const products = extractGenericProducts(items);
+    let left = 0;
+    let right = width;
+    if (labelItems.length >= 3) {
+      const xs = labelItems.map(i => i.x);
+      const maxXs = labelItems.map(i => i.x + Math.max(i.w || 0, 24));
+      const minX = Math.max(0, Math.min(...xs) - 18);
+      const maxX = Math.min(width, Math.max(...maxXs) + 18);
+      // Only trim sideways if label genuinely occupies a narrower column (< 82% of page width)
+      if ((maxX - minX) < width * 0.82 && (maxX - minX) > 160) {
+        left = minX;
+        right = maxX;
+      }
+    }
+
+    const labelW = right - left;
+    const invLeft = 0;
+    const invRight = width;
+    const topMargin = labelItems.length ? Math.min(height, Math.max(...labelItems.map(i => i.y + (i.h || 10))) + 22) : height;
+    const products = extractFlipkartProducts(items);
 
     return {
       marketplace: 'flipkart',
       detected: true,
-      cropRect: { left, right, top, bottom: bottomY },
-      labelOnlyRect: { left, right, top, bottom: bottomY },
-      boxLeft: 10,
-      boxRight: (right - left) - 10,
+      cropRect: { left: invLeft, right: invRight, top: Math.min(height, topMargin), bottom: invBottomY },
+      labelOnlyRect: { left, right, top: Math.min(height, topMargin), bottom: Math.max(0, bottomY) },
+      boxLeft: Math.min(12, labelW * 0.03),
+      boxRight: labelW - Math.min(12, labelW * 0.03),
       margin: 10,
       products,
       courier: 'Ekart',
       account: detectAccount(items),
-      ...detectBuyerAndCod(items, height),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
     };
   }
 
   function detectSnapdeal(items, width, height) {
     const joined = items.map(i => i.str).join(' ');
-    const isSnapdeal = /Snapdeal|Suborder|Tax Invoice/i.test(joined) && width > height;
+    const isSnapdeal = /Snapdeal|Suborder|Sub-?Order\s*Code|Jasper\s+Infotech|Vector\s+E-?commerce/i.test(joined);
     if (!isSnapdeal) return null;
 
-    // Landscape split vertically: label on left half, invoice on right half
-    const midX = width * 0.5;
-    const rightHalfItems = items.filter(i => i.x >= midX - 20);
-    const products = extractGenericProducts(rightHalfItems.length ? rightHalfItems : items);
+    if (width > height) {
+      // Landscape side-by-side: shipping label on left, invoice on right
+      const invHdr = items.find(it => /Tax\s+Invoice|TAX\s+INVOICE|Bill\s+of\s+Supply/i.test(it.str) && it.x > width * 0.35);
+      const splitX = invHdr ? Math.max(width * 0.42, Math.min(width * 0.58, invHdr.x - 16)) : width * 0.5;
+      const rightItems = items.filter(i => i.x >= splitX - 10);
+      const products = extractGenericProducts(rightItems.length ? rightItems : items);
 
+      return {
+        marketplace: 'snapdeal',
+        detected: true,
+        cropRect: { left: 0, right: width, top: height, bottom: 0 },
+        labelOnlyRect: { left: 0, right: splitX, top: height, bottom: 0 },
+        boxLeft: 10,
+        boxRight: splitX - 10,
+        margin: 10,
+        products,
+        courier: detectCourier(items),
+        account: detectAccount(rightItems),
+        keys: extractOrderOrAwbKeys(items),
+        ...detectBuyerAndCod(items.filter(i => i.x < splitX)),
+      };
+    }
+
+    // Portrait stacked Snapdeal label
+    const invHdr = items.find(it => /Tax\s+Invoice|TAX\s+INVOICE/i.test(it.str) && it.y < height * 0.72);
+    const splitY = invHdr ? Math.max(0, invHdr.y + 18) : height * 0.48;
+    const products = extractGenericProducts(items);
     return {
       marketplace: 'snapdeal',
       detected: true,
-      cropRect: { left: 0, right: midX, top: height, bottom: 0 },
-      labelOnlyRect: { left: 0, right: midX, top: height, bottom: 0 },
+      cropRect: { left: 0, right: width, top: height, bottom: 0 },
+      labelOnlyRect: { left: 0, right: width, top: height, bottom: splitY },
       boxLeft: 12,
-      boxRight: midX - 12,
+      boxRight: width - 12,
       margin: 12,
       products,
       courier: detectCourier(items),
       account: detectAccount(items),
-      ...detectBuyerAndCod(items, height),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
+    };
+  }
+
+  function detectAmazonSingle(items, width, height) {
+    const joined = items.map(i => i.str).join(' ');
+    const isAmazon = /amazon|amzn|atspl|\bATS\b|tax\s+invoice\/bill\s+of\s+supply|asin\s*:|order\s+number\s*:?\s*\d{3}-\d{7}-\d{7}/i.test(joined);
+    if (!isAmazon) return null;
+
+    const invHdr = items.find(it => /Tax\s+Invoice|Bill\s+of\s+Supply/i.test(it.str) && it.y < height * 0.72);
+    const splitY = invHdr ? Math.max(0, invHdr.y + 14) : 0;
+    const products = extractAmazonProducts(items);
+    return {
+      marketplace: 'amazon',
+      detected: true,
+      cropRect: { left: 0, right: width, top: height, bottom: 0 },
+      labelOnlyRect: { left: 0, right: width, top: height, bottom: splitY },
+      boxLeft: 12,
+      boxRight: width - 12,
+      margin: 12,
+      products,
+      courier: 'Amazon',
+      account: detectAccount(items),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
+    };
+  }
+
+  function detectAjioSingle(items, width, height) {
+    const joined = items.map(i => i.str).join(' ');
+    const isAjio = /ajio|reliance\s+retail|rrl|jit\s+order|style\s+code/i.test(joined);
+    if (!isAjio) return null;
+
+    return {
+      marketplace: 'ajio',
+      detected: true,
+      cropRect: { left: 0, right: width, top: height, bottom: 0 },
+      labelOnlyRect: { left: 0, right: width, top: height, bottom: 0 },
+      boxLeft: 10,
+      boxRight: width - 10,
+      margin: 10,
+      products: extractGenericProducts(items),
+      courier: detectCourier(items),
+      account: detectAccount(items),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
     };
   }
 
   function detectPage(items, width, height, mode) {
-    if (mode === 'meesho') {
-      return detectMeesho(items, width, height) || buildFallback(items, width, height, 'meesho');
-    }
-    if (mode === 'flipkart') {
-      return detectFlipkart(items, width, height) || buildFallback(items, width, height, 'flipkart');
-    }
-    if (mode === 'snapdeal') {
-      return detectSnapdeal(items, width, height) || buildFallback(items, width, height, 'snapdeal');
-    }
     if (mode === 'merge' || mode === 'rearrange' || mode === 'crop') {
       return {
         marketplace: mode,
@@ -312,6 +536,7 @@ window.LCPDetect = (() => {
         products: [],
         courier: '',
         account: '',
+        keys: [],
         isCod: false,
         buyerName: '',
         buyerAddress: '',
@@ -319,7 +544,31 @@ window.LCPDetect = (() => {
         phone: '',
       };
     }
-    // Generic / Amazon / AJIO fallback handled specifically in engine.js
+
+    // Try selected marketplace detector first
+    const byMode = {
+      meesho: detectMeesho,
+      flipkart: detectFlipkart,
+      snapdeal: detectSnapdeal,
+      amazon: detectAmazonSingle,
+      ajio: detectAjioSingle,
+    };
+
+    if (byMode[mode]) {
+      const hit = byMode[mode](items, width, height);
+      if (hit) return hit;
+    }
+
+    // Cross-detect fallback: if user dropped a different marketplace's PDF, still crop it accurately!
+    const fallbackOrder = [detectMeesho, detectFlipkart, detectSnapdeal, detectAmazonSingle, detectAjioSingle];
+    for (const fn of fallbackOrder) {
+      const hit = fn(items, width, height);
+      if (hit) {
+        hit.autoSwitchedFrom = mode;
+        return hit;
+      }
+    }
+
     return buildFallback(items, width, height, mode);
   }
 
@@ -327,7 +576,7 @@ window.LCPDetect = (() => {
     return {
       marketplace: mode,
       detected: false,
-      flaggedReason: 'Layout not auto-matched — kept whole',
+      flaggedReason: 'Layout not recognized — kept whole (use Draw Crop Box if needed)',
       cropRect: { left: 0, right: width, top: height, bottom: 0 },
       labelOnlyRect: { left: 0, right: width, top: height, bottom: 0 },
       boxLeft: 13,
@@ -336,7 +585,8 @@ window.LCPDetect = (() => {
       products: extractGenericProducts(items),
       courier: detectCourier(items),
       account: detectAccount(items),
-      ...detectBuyerAndCod(items, height),
+      keys: extractOrderOrAwbKeys(items),
+      ...detectBuyerAndCod(items),
     };
   }
 
@@ -376,7 +626,7 @@ window.LCPDetect = (() => {
   function detectRepeatOrders(records) {
     const byKey = new Map();
     records.forEach((rec, i) => {
-      if (rec.isSummary) return;
+      if (rec.isSummary || rec.info.isInvoiceCompanion) return;
       const name = (rec.info.buyerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const pin = rec.info.pin || '';
       const key = (name.length >= 4 && pin) ? `${name}|${pin}` : (rec.info.phone ? `ph:${rec.info.phone}` : '');
@@ -401,12 +651,6 @@ window.LCPDetect = (() => {
     return alerts;
   }
 
-  function extractAwbNumber(items) {
-    const joined = items.map(i => i.str).join(' ');
-    const m = joined.match(/\b([A-Z]{2,4}\d{8,14}|\d{11,16})\b/);
-    return m ? m[1] : '';
-  }
-
   return {
     sanitizeText,
     getTextItems,
@@ -419,6 +663,9 @@ window.LCPDetect = (() => {
     sizeRankOf,
     detectRepeatOrders,
     extractAwbNumber,
+    extractOrderOrAwbKeys,
     extractGenericProducts,
+    extractFlipkartProducts,
+    extractAmazonProducts,
   };
 })();

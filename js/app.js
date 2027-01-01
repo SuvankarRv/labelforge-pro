@@ -1,22 +1,21 @@
-/* LabelCropPro Studio App Controller */
+/* CropMate v4.0 App Controller — 100% English, Direct Print, Marketplace Logos */
 (() => {
-  // Set local worker when served over HTTP(S); gracefully disable worker on file:// to avoid CORS errors
   if (location.protocol === 'http:' || location.protocol === 'https:') {
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
   }
 
   const TOOL_META = {
-    meesho: { title: 'Meesho Label Cropper', sub: 'Auto-crop under Total · big bold SKU, Size, QT & Time · 100% browser-side', prefix: 'Meesho', hint: 'Drops disclaimer & blank half · keeps Tax Invoice Total · stamps big bold SKU, Size, QT & Time.' },
-    flipkart: { title: 'Flipkart Label Cropper', sub: 'E-Kart label auto-crop (vertical + horizontal) · SKU caption underneath', prefix: 'Flipkart', hint: 'Trims E-Kart sheet sideways & downwards to keep just the label with big SKU.' },
-    amazon: { title: 'Amazon Label Cropper', sub: 'Pairs image-only label with its Tax Invoice · stamps SKU & QT', prefix: 'Amazon', hint: 'Matches each label page with its following invoice and prints big SKU & QT.' },
-    snapdeal: { title: 'Snapdeal Label Cropper', sub: 'Landscape vertical split · removes right-side invoice · big SKU caption', prefix: 'Snapdeal', hint: 'Splits landscape sheet to keep left label and extract SKU from right invoice.' },
-    ajio: { title: 'AJIO Label Match', sub: 'Pairs 4×6 labels with A4 invoices by AWB number automatically', prefix: 'AJIO', hint: 'Drop both 4×6 labels and A4 invoices together to pair & stamp SKU.' },
-    merge: { title: 'Merge PDF', sub: 'Combine multiple PDFs into one clean document in order', prefix: 'Merged', hint: 'Select as many PDFs as you want — drag pages to reorder before downloading.' },
-    rearrange: { title: 'Rearrange PDF Pages', sub: 'Drag & drop reorder, rotate 90°, duplicate or delete pages', prefix: 'Rearranged', hint: 'Reorder, rotate, duplicate or remove pages right inside the thumbnail grid.' },
-    crop: { title: 'Crop PDF Pages', sub: 'Draw an exact rectangle crop box and apply to one or all pages', prefix: 'Cropped', hint: 'Drop any PDF, click Draw Crop Box, drag your area, and apply to all pages.' },
+    meesho:    { title: 'Meesho Label Cropper',   sub: 'Auto-crop under Total · bold SKU, Size, QT & Time',               prefix: 'Meesho',    hint: 'Removes disclaimers and blank margins, preserves the invoice total, and adds a large bold SKU, Size, QT, and Time caption.' },
+    flipkart:  { title: 'Flipkart Label Cropper', sub: 'E-Kart vertical and horizontal trim · SKU ID and Qty caption',     prefix: 'Flipkart',  hint: 'Detects E-Kart label boundaries, trims margins sideways and downwards, and extracts SKU ID and quantity.' },
+    amazon:    { title: 'Amazon Label Cropper',   sub: 'Label and invoice pairing · Order ID, ASIN and SKU caption',       prefix: 'Amazon',    hint: 'Pairs Amazon label and Tax Invoice pages in either order, extracts SKU/ASIN, and stamps large bold SKU and QT.' },
+    snapdeal:  { title: 'Snapdeal Label Cropper', sub: 'Side-by-side vertical split or stacked portrait crop',             prefix: 'Snapdeal',  hint: 'Separates Snapdeal labels from invoices automatically and extracts SKU details before trimming.' },
+    ajio:      { title: 'AJIO Label Match',       sub: 'Pairs 4x6 labels with A4 invoices using AWB or order numbers',     prefix: 'AJIO',      hint: 'Drop 4x6 labels and A4 invoices together to match orders automatically and stamp big bold SKU and QT.' },
+    merge:     { title: 'Merge PDF',              sub: 'Combine multiple PDF documents into one clean file',               prefix: 'Merged',    hint: 'Select as many PDFs as needed, drag pages to reorder, and download or print as one document.' },
+    rearrange: { title: 'Rearrange PDF Pages',    sub: 'Reorder, rotate 90 degrees, duplicate, or delete individual pages', prefix: 'Rearranged', hint: 'Organize pages directly inside the preview grid with drag-and-drop and quick actions.' },
+    crop:      { title: 'Manual Crop PDF',        sub: 'Draw an exact crop rectangle for one page or all pages',           prefix: 'Cropped',   hint: 'Drop any PDF, click Crop Box, draw the region to keep, and apply to one or all pages.' },
   };
 
-  const STORAGE_KEY = 'labelcroppro_studio_settings_v1';
+  const STORAGE_KEY = 'cropmate_settings_v4';
 
   const DEFAULT_OPTS = {
     toolMode: 'meesho',
@@ -52,19 +51,20 @@
   let opts = loadSettings();
   let records = [];
   let selectedIds = new Set();
-  let lastNaturalBytes = null; // 1:1 with records[] for crisp thumbnails/zoom
-  let lastExportBytes = null;
+  let lastNaturalBytes = null;
   let currentZoomIdx = 0;
   let cropTargetIdx = 0;
   let cropDrawer = null;
+  let activePrintUrl = null;
 
   const $ = id => document.getElementById(id);
 
   function loadSettings() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('labelcroppro_studio_settings_v1') || '{}');
       const merged = { ...DEFAULT_OPTS, ...saved };
       if (merged.storeName === 'MONDAL__STORE') merged.storeName = 'Your Store';
+      merged.messageIcon = '';
       return merged;
     } catch {
       return { ...DEFAULT_OPTS };
@@ -72,9 +72,7 @@
   }
 
   function saveSettings() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(opts));
-    } catch {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(opts)); } catch {}
   }
 
   function toast(msg) {
@@ -82,12 +80,10 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
-  function setStatus(msg) {
-    $('statusLine').textContent = msg;
-  }
+  function setStatus(msg) { $('statusLine').textContent = msg; }
 
   function setProgress(pct) {
     const wrap = $('progressWrap');
@@ -103,10 +99,11 @@
 
   function syncUiFromOpts() {
     document.documentElement.setAttribute('data-theme', opts.theme);
+    document.body.setAttribute('data-market', opts.toolMode);
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').textContent = 'CropMate';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.0 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -143,10 +140,6 @@
     $('autoDownload').checked = opts.autoDownload;
     $('skuGroupsText').value = opts.skuGroupsText;
 
-    document.querySelectorAll('#iconPicks .icon-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.icon === opts.messageIcon);
-    });
-
     $('qrMiniStore').textContent = opts.storeName || 'Your Store';
     $('qrMiniCta').textContent = opts.storeQrCta || 'Follow our page';
     window.LCPCaption.drawMiniQrCanvas($('qrMiniCanvas'), opts.storeQrUrl);
@@ -154,7 +147,7 @@
     const groupCount = Object.keys(window.LCPDetect.parseSkuGroups(opts.skuGroupsText)).length;
     $('skuGroupsHint').textContent = groupCount
       ? `${groupCount} SKU alias(es) active.`
-      : 'Group different SKUs as one for sorting & summary counts.';
+      : 'Group alternate SKUs together for sorting and picking totals.';
   }
 
   function readOptsFromUi() {
@@ -198,11 +191,10 @@
     $('statQty').style.display = sum.totalQty > 0 ? 'inline-flex' : 'none';
     $('statQty').textContent = `${sum.totalQty} total QT`;
     $('statFlagged').style.display = flagged > 0 ? 'inline-flex' : 'none';
-    $('statFlagged').textContent = `${flagged} check`;
+    $('statFlagged').textContent = `${flagged} review`;
     $('statRisk').style.display = sum.riskCount > 0 ? 'inline-flex' : 'none';
     $('statRisk').textContent = `${sum.riskCount} repeat/COD alert`;
 
-    // Prune stale selectedIds after deletes/re-ingests
     const liveIds = new Set(records.map(r => r.id));
     selectedIds = new Set([...selectedIds].filter(id => liveIds.has(id)));
     updateSelectionButtons();
@@ -213,10 +205,13 @@
   function updateSelectionButtons() {
     const count = selectedIds.size;
     const dlSel = $('downloadSelectedBtn');
+    const prSel = $('printSelectedBtn');
     const clrSel = $('clearSelectBtn');
     const allSel = $('selectAllBtn');
     dlSel.style.display = count > 0 ? 'inline-flex' : 'none';
-    dlSel.textContent = `↓ Download Selected (${count})`;
+    dlSel.textContent = `Download Selected (${count})`;
+    prSel.style.display = count > 0 ? 'inline-flex' : 'none';
+    prSel.lastChild.textContent = ` Print Selected (${count})`;
     clrSel.style.display = count > 0 ? 'inline-flex' : 'none';
     allSel.textContent = (records.length > 0 && count === records.length) ? 'All Selected' : 'Select All';
   }
@@ -233,23 +228,66 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  async function exportSingleLabel(idx) {
+  // Direct print inside a hidden iframe (avoids popup blockers); falls back to new tab if browser blocks iframe PDF print
+  function printPdfBytes(bytes, labelText) {
+    if (activePrintUrl) {
+      try { URL.revokeObjectURL(activePrintUrl); } catch {}
+    }
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    activePrintUrl = URL.createObjectURL(blob);
+
+    const frame = $('printFrame');
+    let printed = false;
+
+    const fallbackOpen = () => {
+      if (printed) return;
+      const win = window.open(activePrintUrl, '_blank');
+      if (!win) toast('Allow pop-ups to open the print preview tab.');
+    };
+
+    frame.onload = () => {
+      try {
+        setTimeout(() => {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+          printed = true;
+          toast(`Print dialog opened for ${labelText}`);
+        }, 250);
+      } catch (err) {
+        console.warn('Direct iframe print unavailable, using fallback:', err);
+        fallbackOpen();
+      }
+    };
+
+    frame.src = activePrintUrl;
+    setStatus(`Sent ${labelText} to printer dialog.`);
+  }
+
+  function singleLabelFilename(rec, idx) {
+    const skuClean = (rec.info.products[0]?.sku || `Label_${idx + 1}`)
+      .replace(/[^A-Za-z0-9_\-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 42) || `Label_${idx + 1}`;
+    return `CropMate_${idx + 1}_${skuClean}.pdf`;
+  }
+
+  async function exportSingleLabel(idx, action = 'download') {
     const rec = records[idx];
     if (!rec) return;
     setProgress(0.3);
-    setStatus(`Exporting label #${idx + 1}...`);
+    setStatus(`${action === 'print' ? 'Preparing print for' : 'Exporting'} label #${idx + 1}...`);
     try {
       const singleOpts = { ...opts, includeSummary: false };
       const bytes = await window.LCPEngine.buildPdf([rec], singleOpts, true);
-      const skuClean = (rec.info.products[0]?.sku || `Label_${idx + 1}`)
-        .replace(/[^A-Za-z0-9_\-]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .slice(0, 42) || `Label_${idx + 1}`;
-      const fname = `CropMate_${idx + 1}_${skuClean}.pdf`;
-      triggerBlobDownload(bytes, fname);
+      if (action === 'print') {
+        printPdfBytes(bytes, `label #${idx + 1}`);
+      } else {
+        const fname = singleLabelFilename(rec, idx);
+        triggerBlobDownload(bytes, fname);
+        setStatus(`Downloaded single label: ${fname}`);
+        toast(`Downloaded label #${idx + 1}`);
+      }
       setProgress(null);
-      setStatus(`Downloaded single label: ${fname}`);
-      toast(`Downloaded #${idx + 1} — ${skuClean}`);
     } catch (err) {
       console.error(err);
       setProgress(null);
@@ -258,21 +296,25 @@
     }
   }
 
-  async function exportSelectedLabels() {
+  async function exportSelectedLabels(action = 'download') {
     const chosen = records.filter(r => selectedIds.has(r.id));
     if (!chosen.length) {
       toast('Select at least one label checkbox first.');
       return;
     }
     setProgress(0.2);
-    setStatus(`Exporting ${chosen.length} selected label(s)...`);
+    setStatus(`${action === 'print' ? 'Preparing print for' : 'Exporting'} ${chosen.length} selected label(s)...`);
     try {
       const bytes = await window.LCPEngine.buildPdf(chosen, opts, true, p => setProgress(0.2 + p * 0.78));
-      const fname = `CropMate_Selected_${chosen.length}.pdf`;
-      triggerBlobDownload(bytes, fname);
+      if (action === 'print') {
+        printPdfBytes(bytes, `${chosen.length} selected label(s)`);
+      } else {
+        const fname = `CropMate_Selected_${chosen.length}.pdf`;
+        triggerBlobDownload(bytes, fname);
+        setStatus(`Downloaded ${chosen.length} selected label(s): ${fname}`);
+        toast(`Downloaded ${chosen.length} selected label(s)`);
+      }
       setProgress(null);
-      setStatus(`Downloaded ${chosen.length} selected label(s): ${fname}`);
-      toast(`Downloaded ${chosen.length} selected label(s)!`);
     } catch (err) {
       console.error(err);
       setProgress(null);
@@ -289,10 +331,8 @@
     setProgress(0.25);
     setStatus('Rendering updated preview...');
     try {
-      // Natural 1:1 per-record preview PDF so thumbnails & zoom map directly to records[]
       const thumbOpts = { ...opts, pageSize: 'crop', includeSummary: false };
       lastNaturalBytes = await window.LCPEngine.buildPdf(records, thumbOpts, true, p => setProgress(0.25 + p * 0.5));
-      lastExportBytes = null;
 
       await window.LCPGrid.renderGrid($('pageGrid'), records, lastNaturalBytes, selectedIds, {
         onReorder: async (from, to) => {
@@ -305,7 +345,8 @@
           await rebuildPreviewAndGrid();
         },
         onCrop: idx => openCropModal(idx),
-        onDownloadOne: idx => exportSingleLabel(idx),
+        onDownloadOne: idx => exportSingleLabel(idx, 'download'),
+        onPrintOne: idx => exportSingleLabel(idx, 'print'),
         onToggleSelect: (id, checked) => {
           if (checked) selectedIds.add(id);
           else selectedIds.delete(id);
@@ -326,7 +367,7 @@
 
       updateStatsAndButtons();
       setProgress(null);
-      setStatus(`Ready! ${records.length} page(s) · ${opts.keepInvoice ? 'Tax Invoice kept' : 'label-only crop'} · ${opts.captionPct}% bold SKU · Output: ${opts.pageSize}.`);
+      setStatus(`Ready! ${records.length} page(s) · ${opts.keepInvoice ? 'Tax Invoice kept' : 'Label only'} · ${opts.captionPct}% bold SKU · Output: ${opts.pageSize}.`);
     } catch (err) {
       console.error(err);
       setProgress(null);
@@ -354,7 +395,7 @@
     }
     if (!valid.length) {
       const msg = skipped.length
-        ? `Invalid PDF file(s): ${skipped.join(', ')}. Please pick a valid PDF.`
+        ? `Invalid PDF file(s): ${skipped.join(', ')}. Please choose a valid PDF.`
         : 'Please choose valid PDF file(s).';
       setStatus(msg);
       toast(msg);
@@ -372,6 +413,7 @@
         records = records.concat(incoming);
       } else {
         records = incoming;
+        selectedIds.clear();
       }
 
       const uniqueNames = [...new Set(records.map(r => r.fileName))];
@@ -385,7 +427,13 @@
       }
       window.LCPEngine.sortRecords(records, { ...opts, sortBy: opts.sortEnabled ? opts.sortBy : 'original' });
       await rebuildPreviewAndGrid();
-      toast(append ? `Added ${incoming.length} page(s) — total ${records.length}` : `Loaded ${records.length} page(s)`);
+
+      const autoDetected = incoming.find(r => r.info.autoSwitchedFrom);
+      if (autoDetected) {
+        toast(`Auto-detected ${autoDetected.info.marketplace.toUpperCase()} layout — cropped accurately`);
+      } else {
+        toast(append ? `Added ${incoming.length} page(s) — total ${records.length}` : `Loaded ${records.length} page(s)`);
+      }
 
       if (opts.toolMode === 'crop' && records.length && !append) {
         openCropModal(0);
@@ -404,7 +452,7 @@
   }
 
   function buildFileName() {
-    const prefix = ($('filePrefix').value || opts.toolMode).replace(/[^A-Za-z0-9_\-]/g, '_') || 'Labels';
+    const prefix = ($('filePrefix').value || opts.toolMode).replace(/[^A-Za-z0-9_\-]/g, '_') || 'CropMate';
     const d = new Date();
     const stamp = `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
     return `${prefix}_${stamp}.pdf`;
@@ -415,38 +463,29 @@
     $('downloadBtn').disabled = true;
     $('printBtn').disabled = true;
     setProgress(0.2);
-    setStatus('Building final PDF...');
+    setStatus(action === 'print' ? 'Preparing document for direct print...' : 'Building PDF...');
     try {
       const bytes = await window.LCPEngine.buildPdf(records, opts, false, p => setProgress(0.2 + p * 0.78));
-      lastExportBytes = bytes;
-      const blob = new Blob([bytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-
+      const activeCount = records.filter(r => !r.held).length;
       if (action === 'print') {
-        const win = window.open(url, '_blank');
-        if (!win) toast('Allow pop-ups to open print view.');
+        printPdfBytes(bytes, `${activeCount} label(s)`);
       } else {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = buildFileName();
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast(`Downloaded ${buildFileName()}`);
+        const fname = buildFileName();
+        triggerBlobDownload(bytes, fname);
+        toast(`Downloaded ${fname}`);
+        setStatus(`Done! Exported ${activeCount} label(s) (${opts.pageSize}).`);
       }
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
       setProgress(null);
-      setStatus(`Done! Exported ${records.filter(r => !r.held).length} label(s) (${opts.pageSize}).`);
     } catch (err) {
       console.error(err);
       setProgress(null);
       setStatus('Export error: ' + err.message);
+      toast('Export error: ' + err.message);
     } finally {
       updateStatsAndButtons();
     }
   }
 
-  // Modals
   function openModal(id) { $(id).classList.add('open'); }
   function closeModal(id) { $(id).classList.remove('open'); }
 
@@ -502,11 +541,15 @@
     openModal('riskModal');
   }
 
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
   function openSummaryModal() {
     const sum = window.LCPEngine.computeSummary(records, opts.skuGroupsText);
     const body = $('summaryModalBody');
     const couriersHtml = Object.entries(sum.courierCounts)
-      .map(([k, v]) => `<span class="stat-chip">${k}: ${v}</span>`).join(' ');
+      .map(([k, v]) => `<span class="stat-chip">${escapeHtml(k)}: ${v}</span>`).join(' ');
     const rowsHtml = sum.skuRows.map(r =>
       `<tr><td style="padding:6px;border-bottom:1px solid var(--border);">${escapeHtml(r.sku)}</td>` +
       `<td style="padding:6px;border-bottom:1px solid var(--border);">${escapeHtml(r.size)}</td>` +
@@ -522,17 +565,13 @@
         <span class="stat-chip warn">Held: ${sum.heldCount}</span>
       </div>
       <div style="margin-bottom:0.85rem;"><strong style="font-size:0.84rem;">Couriers:</strong><div style="margin-top:0.35rem;display:flex;gap:0.4rem;flex-wrap:wrap;">${couriersHtml || '-'}</div></div>
-      <strong style="font-size:0.84rem;">SKU Picking Table</strong>
+      <strong style="font-size:0.84rem;">SKU Picking Totals</strong>
       <table style="width:100%;border-collapse:collapse;margin-top:0.35rem;font-size:0.82rem;">
         <thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid var(--border-strong);">SKU</th><th style="text-align:left;padding:6px;border-bottom:2px solid var(--border-strong);">Size</th><th style="text-align:right;padding:6px;border-bottom:2px solid var(--border-strong);">QT</th></tr></thead>
         <tbody>${rowsHtml || '<tr><td colspan="3" style="padding:10px;color:var(--muted);">No SKUs extracted.</td></tr>'}</tbody>
       </table>
     `;
     openModal('summaryModal');
-  }
-
-  function escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   }
 
   async function openCropModal(idx) {
@@ -545,10 +584,8 @@
     await cropDrawer.loadPage(records[idx]);
   }
 
-  // Wire UI Events
   function bindEvents() {
     $('filePrefix').addEventListener('input', () => { $('filePrefix').dataset.touched = '1'; });
-
     $('openAboutBtn').addEventListener('click', () => openModal('aboutModal'));
 
     const stage3d = $('dropVisualStage');
@@ -559,7 +596,7 @@
         const px = (e.clientX - r.left) / r.width - 0.5;
         const py = (e.clientY - r.top) / r.height - 0.5;
         hero3d.style.animation = 'none';
-        hero3d.style.transform = `rotateX(${(-py * 16).toFixed(2)}deg) rotateY(${(px * 18).toFixed(2)}deg) translateY(-4px)`;
+        hero3d.style.transform = `rotateX(${(-py * 15).toFixed(2)}deg) rotateY(${(px * 17).toFixed(2)}deg) translateY(-4px)`;
       });
       stage3d.addEventListener('mouseleave', () => {
         hero3d.style.transform = '';
@@ -585,20 +622,21 @@
         saveSettings();
         syncUiFromOpts();
         if (records.length) {
-          // Re-detect using new mode
           const seenFiles = [];
           const seenKeys = new Set();
           records.forEach(r => {
             const k = r.fileName + ':' + r.fileBytes.byteLength;
             if (!seenKeys.has(k)) { seenKeys.add(k); seenFiles.push({ name: r.fileName, bytes: r.fileBytes }); }
           });
+          selectedIds.clear();
           records = await window.LCPEngine.ingestFiles(seenFiles, opts.toolMode, opts);
           await rebuildPreviewAndGrid();
+          toast(`Switched to ${opts.toolMode.toUpperCase()} — reprocessed ${records.length} page(s)`);
         }
       });
     });
 
-    // Drop zone & file input (prevent click bubbling recursion from #fileInput -> #dropZone)
+    // Drop zone & file input (prevent click bubbling recursion)
     let appendMode = false;
     $('fileInput').addEventListener('click', e => e.stopPropagation());
     $('chooseFilesBtn').addEventListener('click', e => {
@@ -673,13 +711,6 @@
       }
     });
 
-    document.querySelectorAll('#iconPicks .icon-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        opts.messageIcon = btn.dataset.icon;
-        onSettingChange();
-      });
-    });
-
     $('resetSettingsBtn').addEventListener('click', async () => {
       opts = { ...DEFAULT_OPTS, toolMode: opts.toolMode, theme: opts.theme };
       saveSettings();
@@ -688,10 +719,12 @@
       if (records.length) await rebuildPreviewAndGrid();
     });
 
-    // Buttons
+    // Actions
     $('reprocessBtn').addEventListener('click', rebuildPreviewAndGrid);
     $('downloadBtn').addEventListener('click', () => exportPdf('download'));
-    $('downloadSelectedBtn').addEventListener('click', exportSelectedLabels);
+    $('printBtn').addEventListener('click', () => exportPdf('print'));
+    $('downloadSelectedBtn').addEventListener('click', () => exportSelectedLabels('download'));
+    $('printSelectedBtn').addEventListener('click', () => exportSelectedLabels('print'));
     $('selectAllBtn').addEventListener('click', () => {
       selectedIds = new Set(records.map(r => r.id));
       document.querySelectorAll('.page-select-cb').forEach(cb => { cb.checked = true; });
@@ -704,7 +737,6 @@
       document.querySelectorAll('.page-card').forEach(c => c.classList.remove('selected'));
       updateSelectionButtons();
     });
-    $('printBtn').addEventListener('click', () => exportPdf('print'));
     $('summaryModalBtn').addEventListener('click', openSummaryModal);
     $('statRisk').addEventListener('click', openRiskModal);
     $('manualCropOpenBtn').addEventListener('click', () => openCropModal(0));
@@ -712,14 +744,13 @@
       records = [];
       selectedIds.clear();
       lastNaturalBytes = null;
-      lastExportBytes = null;
       $('pageGrid').innerHTML = '';
       $('fileListLabel').textContent = '';
       updateStatsAndButtons();
       setStatus('Cleared. Drop new PDFs to begin.');
     });
 
-    // Modals close buttons
+    // Modals
     document.querySelectorAll('[data-close]').forEach(btn => {
       btn.addEventListener('click', () => closeModal(btn.dataset.close));
     });
@@ -727,7 +758,8 @@
       bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('open'); });
     });
 
-    $('downloadThisBtn').addEventListener('click', () => exportSingleLabel(currentZoomIdx));
+    $('downloadThisBtn').addEventListener('click', () => exportSingleLabel(currentZoomIdx, 'download'));
+    $('printThisBtn').addEventListener('click', () => exportSingleLabel(currentZoomIdx, 'print'));
     $('prevModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx - 1));
     $('nextModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx + 1));
 
@@ -738,13 +770,12 @@
       syncUiFromOpts();
       closeModal('skuGroupsModal');
       if (records.length) {
-        if (opts.sortEnabled && opts.sortBy !== 'original') window.LCPEngine.sortRecords(records, opts);
+        window.LCPEngine.sortRecords(records, { ...opts, sortBy: opts.sortEnabled ? opts.sortBy : 'original' });
         await rebuildPreviewAndGrid();
       }
       toast('SKU groups saved');
     });
 
-    // Crop modal actions
     $('clearCropBtn').addEventListener('click', async () => {
       if (cropDrawer) cropDrawer.clear();
       records[cropTargetIdx].customCrop = null;

@@ -2,7 +2,8 @@
 window.LCPEngine = (() => {
   const {
     sanitizeText, getTextItems, detectPage, detectCourier,
-    detectAccount, extractGenericProducts, extractAwbNumber,
+    detectAccount, extractGenericProducts, extractAmazonProducts,
+    extractAwbNumber, extractOrderOrAwbKeys,
     parseSkuGroups, resolveSkuGroup, naturalCompare, sizeRankOf,
     detectRepeatOrders,
   } = window.LCPDetect;
@@ -27,9 +28,11 @@ window.LCPEngine = (() => {
         const items = getTextItems(tc);
         const srcPage = pdfLibDoc.getPage(pIdx);
         const { width, height } = srcPage.getSize();
+        const joined = items.map(i => i.str).join(' ');
         const textLen = items.reduce((s, i) => s + i.str.length, 0);
-        const hasTaxInvoice = /TAX\s+INVOICE/i.test(items.map(i => i.str).join(' '));
+        const hasTaxInvoice = /TAX\s+INVOICE|Bill\s+of\s+Supply|Cash\s+Memo/i.test(joined);
         const awb = extractAwbNumber(items);
+        const keys = extractOrderOrAwbKeys(items);
 
         rawPages.push({
           fileBytes: f.bytes,
@@ -38,62 +41,115 @@ window.LCPEngine = (() => {
           width,
           height,
           items,
+          joined,
           textLen,
           hasTaxInvoice,
           awb,
+          keys,
         });
 
-        if (onProgress) onProgress((pIdx + 1) / pdfJsDoc.numPages * 0.65);
+        if (onProgress) onProgress(((fIdx + (pIdx + 1) / pdfJsDoc.numPages) / totalFiles) * 0.65);
       }
     }
 
     let records = [];
 
     if (toolMode === 'amazon') {
-      // Pair each image-only label page with its following Tax Invoice page
+      // Support both (Label -> Invoice) and (Invoice -> Label) and Order ID matching
+      const used = new Set();
+      const hasSharedKey = (a, b) => a.keys.some(k => b.keys.includes(k));
+
       for (let i = 0; i < rawPages.length; i++) {
+        if (used.has(i)) continue;
         const cur = rawPages[i];
         const next = rawPages[i + 1];
-        const isLabel = !cur.hasTaxInvoice && cur.textLen < 320;
-        if (isLabel && next && next.hasTaxInvoice) {
-          const products = extractGenericProducts(next.items);
-          records.push(makeRecord(cur, {
+        const curIsLabel = !cur.hasTaxInvoice && cur.textLen < 650;
+        const nextIsInv = next && !used.has(i + 1) && next.hasTaxInvoice;
+        const curIsInv = cur.hasTaxInvoice;
+        const nextIsLabel = next && !used.has(i + 1) && !next.hasTaxInvoice && next.textLen < 650;
+
+        let labelPage = null;
+        let invPage = null;
+
+        if (curIsLabel && nextIsInv) {
+          labelPage = cur;
+          invPage = next;
+          used.add(i); used.add(i + 1);
+        } else if (curIsInv && nextIsLabel && (hasSharedKey(cur, next) || rawPages.length === 2 || !rawPages[i - 1])) {
+          invPage = cur;
+          labelPage = next;
+          used.add(i); used.add(i + 1);
+        }
+
+        if (labelPage && invPage) {
+          const products = extractAmazonProducts(invPage.items);
+          records.push(makeRecord(labelPage, {
             marketplace: 'amazon',
             detected: true,
-            cropRect: { left: 0, right: cur.width, top: cur.height, bottom: 0 },
-            labelOnlyRect: { left: 0, right: cur.width, top: cur.height, bottom: 0 },
+            cropRect: { left: 0, right: labelPage.width, top: labelPage.height, bottom: 0 },
+            labelOnlyRect: { left: 0, right: labelPage.width, top: labelPage.height, bottom: 0 },
             boxLeft: 14,
-            boxRight: cur.width - 14,
+            boxRight: labelPage.width - 14,
             margin: 14,
             products,
             courier: 'Amazon',
-            account: detectAccount(next.items),
-            isCod: /COD|Pay on Delivery/i.test(next.items.map(x => x.str).join(' ')),
+            account: detectAccount(invPage.items),
+            keys: [...new Set([...labelPage.keys, ...invPage.keys])],
+            isCod: /COD|Pay on Delivery|Cash on Delivery/i.test(invPage.joined + ' ' + labelPage.joined),
             buyerName: '',
             buyerAddress: '',
             pin: '',
             phone: '',
           }, records.length));
-          i += 1; // skip paired invoice page
+          if (opts.keepInvoice) {
+            records.push(makeRecord(invPage, {
+              marketplace: 'amazon',
+              detected: true,
+              isInvoiceCompanion: true,
+              cropRect: { left: 0, right: invPage.width, top: invPage.height, bottom: 0 },
+              labelOnlyRect: { left: 0, right: invPage.width, top: invPage.height, bottom: 0 },
+              boxLeft: 13,
+              boxRight: invPage.width - 13,
+              margin: 13,
+              products: [],
+              courier: '',
+              account: '',
+              keys: invPage.keys,
+              isCod: false,
+              buyerName: '',
+              buyerAddress: '',
+              pin: '',
+              phone: '',
+            }, records.length));
+          }
         } else {
+          used.add(i);
           const info = detectPage(cur.items, cur.width, cur.height, 'amazon');
           records.push(makeRecord(cur, info, records.length));
         }
       }
     } else if (toolMode === 'ajio') {
-      // Pair 4x6 label pages with A4 invoice pages by matching AWB number
-      const labels = rawPages.filter(p => p.width < 420 && p.height < 520);
-      const invoices = rawPages.filter(p => !(p.width < 420 && p.height < 520));
-      const invByAwb = new Map();
-      invoices.forEach(inv => { if (inv.awb) invByAwb.set(inv.awb, inv); });
+      // Classify 4x6/compact labels vs full A4 tax invoices
+      const labels = rawPages.filter(p => (!p.hasTaxInvoice && p.height < 650) || (p.width < 430 && p.height < 620));
+      const invoices = rawPages.filter(p => !labels.includes(p));
 
       if (labels.length && invoices.length) {
-        for (const lbl of labels) {
-          const matchedInv = lbl.awb ? invByAwb.get(lbl.awb) : null;
+        const usedInv = new Set();
+        labels.forEach((lbl, idx) => {
+          let matchIdx = invoices.findIndex((inv, j) => !usedInv.has(j) && lbl.keys.some(k => inv.keys.includes(k)));
+          if (matchIdx < 0 && lbl.awb) {
+            matchIdx = invoices.findIndex((inv, j) => !usedInv.has(j) && inv.awb === lbl.awb);
+          }
+          if (matchIdx < 0 && labels.length === invoices.length && !usedInv.has(idx)) {
+            matchIdx = idx; // clean sequential fallback when equal counts are supplied
+          }
+          const matchedInv = matchIdx >= 0 ? invoices[matchIdx] : null;
+          if (matchIdx >= 0) usedInv.add(matchIdx);
+
           const products = matchedInv ? extractGenericProducts(matchedInv.items) : extractGenericProducts(lbl.items);
           records.push(makeRecord(lbl, {
             marketplace: 'ajio',
-            detected: Boolean(matchedInv),
+            detected: true,
             flaggedReason: matchedInv ? '' : 'No matching invoice AWB found',
             cropRect: { left: 0, right: lbl.width, top: lbl.height, bottom: 0 },
             labelOnlyRect: { left: 0, right: lbl.width, top: lbl.height, bottom: 0 },
@@ -103,14 +159,15 @@ window.LCPEngine = (() => {
             products,
             courier: detectCourier(lbl.items),
             account: matchedInv ? detectAccount(matchedInv.items) : '',
-            isCod: /COD/i.test(lbl.items.map(x => x.str).join(' ')),
+            keys: lbl.keys,
+            isCod: /COD|Cash on Delivery/i.test(lbl.joined),
             buyerName: '',
             buyerAddress: '',
             pin: '',
             phone: '',
           }, records.length));
 
-          if (matchedInv) {
+          if (matchedInv && opts.keepInvoice) {
             records.push(makeRecord(matchedInv, {
               marketplace: 'ajio',
               detected: true,
@@ -123,6 +180,7 @@ window.LCPEngine = (() => {
               products: [],
               courier: '',
               account: '',
+              keys: matchedInv.keys,
               isCod: false,
               buyerName: '',
               buyerAddress: '',
@@ -130,7 +188,7 @@ window.LCPEngine = (() => {
               phone: '',
             }, records.length));
           }
-        }
+        });
       } else {
         rawPages.forEach(p => {
           const info = detectPage(p.items, p.width, p.height, 'ajio');
@@ -174,40 +232,55 @@ window.LCPEngine = (() => {
 
   function sortRecords(records, opts) {
     const groupMap = parseSkuGroups(opts.skuGroupsText || '');
-    const getSku = r => resolveSkuGroup(r.info.products[0]?.sku || '', groupMap);
-    const getColor = r => r.info.products[0]?.color || '';
-    const getSize = r => r.info.products[0]?.size || '';
+    // Track each companion invoice's parent label record so sorting never separates a label from its invoice
+    const parentOf = new Map();
+    for (let i = 0; i < records.length; i++) {
+      if (records[i].info.isInvoiceCompanion && i > 0 && !records[i - 1].info.isInvoiceCompanion) {
+        parentOf.set(records[i].id, records[i - 1]);
+      }
+    }
+    const baseOf = r => parentOf.get(r.id) || r;
+    const getSku = r => resolveSkuGroup(baseOf(r).info.products[0]?.sku || '', groupMap);
+    const getColor = r => baseOf(r).info.products[0]?.color || '';
+    const getSize = r => baseOf(r).info.products[0]?.size || '';
+    const getCourier = r => baseOf(r).info.courier || '';
+    const getAccount = r => baseOf(r).info.account || '';
+    const tie = (a, b) => {
+      const ba = baseOf(a), bb = baseOf(b);
+      if (ba.id === bb.id) return (a.info.isInvoiceCompanion ? 1 : 0) - (b.info.isInvoiceCompanion ? 1 : 0);
+      return ba.origIndex - bb.origIndex;
+    };
 
     records.sort((a, b) => {
       if (opts.sortBy === 'courier_sku') {
-        return naturalCompare(a.info.courier, b.info.courier)
+        return naturalCompare(getCourier(a), getCourier(b))
           || naturalCompare(getSku(a), getSku(b))
           || naturalCompare(getColor(a), getColor(b))
           || (sizeRankOf(getSize(a), opts.sizeOrder) - sizeRankOf(getSize(b), opts.sizeOrder))
-          || a.origIndex - b.origIndex;
+          || tie(a, b);
       }
       if (opts.sortBy === 'sku') {
         return naturalCompare(getSku(a), getSku(b))
           || (sizeRankOf(getSize(a), opts.sizeOrder) - sizeRankOf(getSize(b), opts.sizeOrder))
-          || a.origIndex - b.origIndex;
+          || tie(a, b);
       }
       if (opts.sortBy === 'color') {
         return naturalCompare(getColor(a), getColor(b))
           || naturalCompare(getSku(a), getSku(b))
-          || a.origIndex - b.origIndex;
+          || tie(a, b);
       }
       if (opts.sortBy === 'size') {
         const diff = opts.sizeOrder === 'alpha'
           ? naturalCompare(getSize(a), getSize(b))
           : (sizeRankOf(getSize(a), opts.sizeOrder) - sizeRankOf(getSize(b), opts.sizeOrder));
-        return diff || naturalCompare(getSku(a), getSku(b)) || a.origIndex - b.origIndex;
+        return diff || naturalCompare(getSku(a), getSku(b)) || tie(a, b);
       }
       if (opts.sortBy === 'account') {
-        return naturalCompare(a.info.account, b.info.account)
+        return naturalCompare(getAccount(a), getAccount(b))
           || naturalCompare(getSku(a), getSku(b))
-          || a.origIndex - b.origIndex;
+          || tie(a, b);
       }
-      return a.origIndex - b.origIndex;
+      return tie(a, b);
     });
   }
 
@@ -279,8 +352,8 @@ window.LCPEngine = (() => {
     const cropW = right - left;
     const cropH = top - bottom;
 
-    // Optional compact invoice scaling applies only vertically to visual label height
-    const invScale = (wantInvoice && rec.info.marketplace === 'meesho') ? (parseFloat(opts.invoiceScale) || 1) : 1;
+    // Optional compact invoice scaling applies across all marketplaces when Tax Invoice is kept
+    const invScale = wantInvoice ? (parseFloat(opts.invoiceScale) || 1) : 1;
     const drawCropH = cropH * invScale;
     const drawCropW = cropW * invScale;
     const innerPadX = (cropW - drawCropW) / 2;

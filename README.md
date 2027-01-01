@@ -1,17 +1,28 @@
-# CropMate — Smart Shipping Label Studio
+# CropMate — Open-Source Shipping Label Studio
 
-Built by **Suvankar** · GitHub: https://github.com/SuvankarRv/labelforge-pro  
-Live Website: https://suvankarrv.github.io/labelforge-pro/
+Built by **Suvankar** · License: **MIT** · Repository: https://github.com/SuvankarRv/labelforge-pro  
+Live Web App: https://suvankarrv.github.io/labelforge-pro/
 
-100% offline HTML/CSS/JS shipping label studio — no uploads, no login, no limits.
+CropMate is a free, open-source, 100% client-side shipping label cropper and formatter for Indian e-commerce sellers. All PDF processing happens strictly inside your browser — zero uploads, zero sign-ups, and zero page limits.
 
-## Single / Selected / All Label Download
-- **Single label (1ta):** Click the green **`↓`** button on any card inside the Label Preview Grid (or open Zoom Preview and click **↓ Download This Label**).
-- **Multiple chosen labels:** Tick the checkboxes on the labels you want, then click **↓ Download Selected (N)**.
-- **All labels:** Click **Download All PDF**.
+## Features
+- **5 Marketplaces:** Meesho, Flipkart (E-Kart), Amazon, Snapdeal, and AJIO Match — plus Merge PDF, Rearrange Pages, and Manual Crop Box tools.
+- **Cross-Marketplace Auto Detection:** Automatically detects label layouts even if dropped on the wrong tab.
+- **Big Bold SKU Caption Table:** Adjustable `100%` to `350%` caption size with toggleable `SKU`, `Size`, `QT`, `Color`, and `Time` fields. Multi-quantity orders (`QT > 1`) are automatically highlighted.
+- **Direct Print & Selective Export:** Print or download a single label, a custom checkbox selection, or the full batch via direct native print dialog (no popup blockers).
+- **Thermal & A4 Sheet Sizes:** Natural crop size, `4x6`, `4x4`, `3x5` thermal rolls, and A4 sheets (`4`, `6`, or `8` per sheet).
+- **Extras:** Keep/remove Tax Invoice, optional message above label, sequential page numbers, vector Store & Brand QR footer card, courier/SKU/colour/size sorting, SKU alias groups, repeat/COD order alerts, and Dispatch Summary cover page.
 
-## How to Run (4 Options)
-1. **Online (Live):** Open https://suvankarrv.github.io/labelforge-pro/ on PC or mobile.
-2. **Windows Launcher:** Double-click **`Launch_CropMate.bat`** (auto starts local server, or falls back to `index.html`).
-3. **Direct Open:** Double-click `index.html` in Chrome or Edge.
-4. **VS Code:** Open folder and click **Go Live** (Live Server extension).
+## How to Run
+1. **Live Website:** Open https://suvankarrv.github.io/labelforge-pro/ on desktop or mobile.
+2. **Windows Launcher:** Double-click `Launch_CropMate.bat` (auto-starts a local HTTP server via Python, or falls back to opening `index.html`).
+3. **Offline Direct Open:** Open `index.html` directly in Chrome, Edge, or Brave.
+4. **VS Code:** Open this folder and click **Go Live** (Live Server extension).
+
+## Open-Source Libraries
+- **pdf-lib** (MIT License)
+- **PDF.js** (Apache License 2.0)
+- **qrcode-generator** (MIT License)
+
+## License
+Released under the [MIT License](LICENSE). Copyright (c) 2027 Suvankar.

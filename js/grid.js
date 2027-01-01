@@ -1,6 +1,15 @@
-/* Interactive drag-and-drop thumbnail grid, selection checkboxes, single-label download & manual crop drawer */
+/* Interactive drag-and-drop thumbnail grid with crisp SVG icons, single download & direct print */
 window.LCPGrid = (() => {
   let dragIndex = -1;
+
+  const ICONS = {
+    rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    crop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>',
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+    print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+    duplicate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+  };
 
   async function renderGrid(container, records, previewPdfBytes, selectedIds, callbacks) {
     container.innerHTML = '';
@@ -16,7 +25,6 @@ window.LCPGrid = (() => {
       card.draggable = true;
       card.dataset.index = String(i);
 
-      // Drag events
       card.addEventListener('dragstart', () => {
         dragIndex = i;
         card.classList.add('dragging');
@@ -39,20 +47,18 @@ window.LCPGrid = (() => {
         dragIndex = -1;
       });
 
-      // Thumbnail
       const thumb = document.createElement('div');
       thumb.className = 'page-thumb';
       thumb.title = 'Click to zoom preview';
       const canvas = document.createElement('canvas');
       thumb.appendChild(canvas);
 
-      // Top-left checkbox + page number badge
       const topLeft = document.createElement('div');
       topLeft.className = 'page-top-left';
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.className = 'page-select-cb';
-      cb.title = 'Select this label for selective download';
+      cb.title = 'Select this label';
       cb.checked = Boolean(isSelected);
       cb.addEventListener('click', e => e.stopPropagation());
       cb.addEventListener('change', e => {
@@ -80,14 +86,13 @@ window.LCPGrid = (() => {
       } else if (!rec.info.detected) {
         const fl = document.createElement('span');
         fl.className = 'page-flag-badge warn';
-        fl.textContent = 'CHECK';
+        fl.textContent = 'REVIEW';
         thumb.appendChild(fl);
       }
 
       thumb.addEventListener('click', () => callbacks.onZoom(i));
       card.appendChild(thumb);
 
-      // Meta footer
       const meta = document.createElement('div');
       meta.className = 'page-meta';
       const skuTxt = rec.info.products.length
@@ -103,7 +108,8 @@ window.LCPGrid = (() => {
       const infoRow = document.createElement('div');
       infoRow.className = 'page-info-row';
       const leftSpan = document.createElement('span');
-      leftSpan.textContent = [rec.info.courier, rec.info.products[0]?.size].filter(Boolean).join(' · ') || `Page ${rec.pageIndex + 1}`;
+      const mTag = rec.info.marketplace ? rec.info.marketplace.toUpperCase() : '';
+      leftSpan.textContent = [rec.info.courier || mTag, rec.info.products[0]?.size].filter(Boolean).join(' · ') || `Page ${rec.pageIndex + 1}`;
       infoRow.appendChild(leftSpan);
 
       if (rec.info.products.length) {
@@ -116,42 +122,32 @@ window.LCPGrid = (() => {
       meta.appendChild(infoRow);
       card.appendChild(meta);
 
-      // 5 Action buttons: Rotate | Crop | Download Only This Label | Duplicate | Delete
+      // 6 crisp SVG icon actions: Rotate | Crop | Download | Print | Duplicate | Delete
       const tools = document.createElement('div');
       tools.className = 'page-tools';
 
-      const rotBtn = document.createElement('button');
-      rotBtn.title = 'Rotate 90°';
-      rotBtn.textContent = '↻';
-      rotBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onRotate(i); });
+      const makeBtn = (iconSvg, title, cls, handler) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = cls || '';
+        b.title = title;
+        b.setAttribute('aria-label', title);
+        b.innerHTML = iconSvg;
+        b.addEventListener('click', e => { e.stopPropagation(); handler(); });
+        return b;
+      };
 
-      const cropBtn = document.createElement('button');
-      cropBtn.title = 'Manual Crop Box';
-      cropBtn.textContent = '⊞';
-      cropBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onCrop(i); });
-
-      const dlBtn = document.createElement('button');
-      dlBtn.className = 'dl-one';
-      dlBtn.title = 'Download only this label (PDF)';
-      dlBtn.textContent = '↓';
-      dlBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onDownloadOne(i); });
-
-      const dupBtn = document.createElement('button');
-      dupBtn.title = 'Duplicate page';
-      dupBtn.textContent = '⧉';
-      dupBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onDuplicate(i); });
-
-      const delBtn = document.createElement('button');
-      delBtn.className = 'del';
-      delBtn.title = 'Delete page';
-      delBtn.textContent = '✕';
-      delBtn.addEventListener('click', e => { e.stopPropagation(); callbacks.onDelete(i); });
-
-      tools.append(rotBtn, cropBtn, dlBtn, dupBtn, delBtn);
+      tools.append(
+        makeBtn(ICONS.rotate, 'Rotate 90 degrees', '', () => callbacks.onRotate(i)),
+        makeBtn(ICONS.crop, 'Custom crop box', '', () => callbacks.onCrop(i)),
+        makeBtn(ICONS.download, 'Download this label', 'dl-one', () => callbacks.onDownloadOne(i)),
+        makeBtn(ICONS.print, 'Print this label', 'pr-one', () => callbacks.onPrintOne(i)),
+        makeBtn(ICONS.duplicate, 'Duplicate label', '', () => callbacks.onDuplicate(i)),
+        makeBtn(ICONS.trash, 'Delete label', 'del', () => callbacks.onDelete(i)),
+      );
       card.appendChild(tools);
       container.appendChild(card);
 
-      // Render thumbnail asynchronously from preview PDF (1:1 with records)
       if (i < previewPdf.numPages) {
         previewPdf.getPage(i + 1).then(pg => {
           const vp0 = pg.getViewport({ scale: 1 });
@@ -165,7 +161,6 @@ window.LCPGrid = (() => {
     }
   }
 
-  // Interactive manual crop rectangle drawer
   function setupCropDrawer(stage, canvas, rectEl) {
     let start = null;
     let currentRect = null;
@@ -196,12 +191,7 @@ window.LCPGrid = (() => {
       rectEl.style.height = `${b.h}px`;
     }
 
-    const onDown = e => {
-      e.preventDefault();
-      start = posInCanvas(e);
-      currentRect = null;
-      drawBox(null);
-    };
+    const onDown = e => { e.preventDefault(); start = posInCanvas(e); currentRect = null; drawBox(null); };
     const onMove = e => {
       if (!start) return;
       e.preventDefault();
