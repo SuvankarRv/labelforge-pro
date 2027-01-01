@@ -242,7 +242,7 @@
 
       updateStatsAndButtons();
       setProgress(null);
-      setStatus(`Ready! ${records.length} page(s) processed with ${opts.keepInvoice ? 'Tax Invoice kept' : 'label-only crop'} and ${opts.captionPct}% bold SKU.`);
+      setStatus(`Ready! ${records.length} page(s) · ${opts.keepInvoice ? 'Tax Invoice kept' : 'label-only crop'} · ${opts.captionPct}% bold SKU · Output: ${opts.pageSize}.`);
     } catch (err) {
       console.error(err);
       setProgress(null);
@@ -253,32 +253,55 @@
 
   async function ingestSelectedFiles(fileList, append = false) {
     const valid = [];
+    const skipped = [];
     for (const file of Array.from(fileList)) {
       try {
         const buf = await file.arrayBuffer();
-        const hdr = new TextDecoder('latin1').decode(buf.slice(0, 5));
-        if (hdr === '%PDF-') valid.push({ name: file.name, bytes: new Uint8Array(buf) });
-      } catch {}
+        const hdr = new TextDecoder('latin1').decode(buf.slice(0, Math.min(1024, buf.byteLength)));
+        if (hdr.includes('%PDF-')) {
+          valid.push({ name: file.name, bytes: new Uint8Array(buf) });
+        } else {
+          skipped.push(file.name);
+        }
+      } catch (err) {
+        console.warn('Could not read file:', file.name, err);
+        skipped.push(file.name);
+      }
     }
     if (!valid.length) {
-      toast('Please choose valid PDF file(s).');
+      const msg = skipped.length
+        ? `Invalid PDF file(s): ${skipped.join(', ')}. Please pick a valid PDF.`
+        : 'Please choose valid PDF file(s).';
+      setStatus(msg);
+      toast(msg);
       return;
     }
-    $('fileListLabel').textContent = valid.map(f => f.name).join(', ');
+
     setProgress(0.1);
     setStatus(`Reading ${valid.length} PDF file(s)...`);
 
     try {
       const incoming = await window.LCPEngine.ingestFiles(valid, opts.toolMode, opts, p => setProgress(p));
-      records = append ? records.concat(incoming) : incoming;
+      if (append && records.length) {
+        const maxOrig = records.reduce((m, r) => Math.max(m, r.origIndex || 0), -1);
+        incoming.forEach((r, idx) => { r.origIndex = maxOrig + 1 + idx; });
+        records = records.concat(incoming);
+      } else {
+        records = incoming;
+      }
+
+      const uniqueNames = [...new Set(records.map(r => r.fileName))];
+      $('fileListLabel').textContent = uniqueNames.length > 1
+        ? `${uniqueNames.length} PDFs loaded: ${uniqueNames.join(', ')}`
+        : uniqueNames.join(', ');
+
       if (opts.fakeOrderDetect) {
         records.forEach(r => r.riskReason = '');
         window.LCPDetect.detectRepeatOrders(records);
       }
-      if (opts.sortEnabled && opts.sortBy !== 'original') {
-        window.LCPEngine.sortRecords(records, opts);
-      }
+      window.LCPEngine.sortRecords(records, { ...opts, sortBy: opts.sortEnabled ? opts.sortBy : 'original' });
       await rebuildPreviewAndGrid();
+      toast(append ? `Added ${incoming.length} page(s) — total ${records.length}` : `Loaded ${records.length} page(s)`);
 
       if (opts.toolMode === 'crop' && records.length && !append) {
         openCropModal(0);
@@ -292,6 +315,7 @@
       console.error(err);
       setProgress(null);
       setStatus('Error reading PDF: ' + err.message);
+      toast('Error reading PDF: ' + err.message);
     }
   }
 
@@ -490,21 +514,37 @@
       });
     });
 
-    // Drop zone
+    // Drop zone & file input (prevent click bubbling recursion from #fileInput -> #dropZone)
     let appendMode = false;
-    $('chooseFilesBtn').addEventListener('click', e => { e.stopPropagation(); appendMode = false; $('fileInput').click(); });
-    $('dropZone').addEventListener('click', () => { appendMode = false; $('fileInput').click(); });
-    $('addMoreBtn').addEventListener('click', () => { appendMode = true; $('fileInput').click(); });
+    $('fileInput').addEventListener('click', e => e.stopPropagation());
+    $('chooseFilesBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      appendMode = false;
+      $('fileInput').click();
+    });
+    $('dropZone').addEventListener('click', e => {
+      if (e.target === $('fileInput') || e.target.closest('#chooseFilesBtn')) return;
+      appendMode = records.length > 0;
+      $('fileInput').click();
+    });
+    $('addMoreBtn').addEventListener('click', e => {
+      e.stopPropagation();
+      appendMode = true;
+      $('fileInput').click();
+    });
     $('fileInput').addEventListener('change', e => {
-      if (e.target.files.length) ingestSelectedFiles(e.target.files, appendMode);
+      const files = e.target.files ? Array.from(e.target.files) : [];
+      const shouldAppend = appendMode;
+      appendMode = false;
       e.target.value = '';
+      if (files.length) ingestSelectedFiles(files, shouldAppend);
     });
     $('dropZone').addEventListener('dragover', e => { e.preventDefault(); $('dropZone').classList.add('dragover'); });
     $('dropZone').addEventListener('dragleave', () => $('dropZone').classList.remove('dragover'));
     $('dropZone').addEventListener('drop', e => {
       e.preventDefault();
       $('dropZone').classList.remove('dragover');
-      if (e.dataTransfer.files.length) ingestSelectedFiles(e.dataTransfer.files, false);
+      if (e.dataTransfer.files.length) ingestSelectedFiles(e.dataTransfer.files, records.length > 0);
     });
 
     // Settings inputs
@@ -520,9 +560,7 @@
           } else {
             records.forEach(r => { r.riskReason = ''; r.held = false; });
           }
-          if (opts.sortEnabled && opts.sortBy !== 'original') {
-            window.LCPEngine.sortRecords(records, opts);
-          }
+          window.LCPEngine.sortRecords(records, { ...opts, sortBy: opts.sortEnabled ? opts.sortBy : 'original' });
           await rebuildPreviewAndGrid();
         }, 200);
       }
