@@ -1,9 +1,9 @@
-/* CropMate Service Worker — offline-first cache for same-origin static assets only */
-const CACHE_NAME = 'cropmate-v4.5';
+/* CropMate Service Worker — Network-First for HTML/version.json so updates appear immediately */
+const CACHE_NAME = 'cropmate-v4.6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4.5',
+  './styles.css?v=4.6',
   './manifest.json',
   './assets/icon.png',
   './assets/favicon.png',
@@ -12,11 +12,11 @@ const PRECACHE_ASSETS = [
   './vendor/pdf.min.js',
   './vendor/pdf.worker.min.js',
   './vendor/qrcode.js',
-  './js/detect.js?v=4.5',
-  './js/caption.js?v=4.5',
-  './js/engine.js?v=4.5',
-  './js/grid.js?v=4.5',
-  './js/app.js?v=4.5',
+  './js/detect.js?v=4.6',
+  './js/caption.js?v=4.6',
+  './js/engine.js?v=4.6',
+  './js/grid.js?v=4.6',
+  './js/app.js?v=4.6',
 ];
 
 self.addEventListener('install', event => {
@@ -39,8 +39,29 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Never intercept cross-origin requests (e.g. privacy-friendly Cloudflare Web Analytics beacon)
+  // Never intercept cross-origin requests (e.g. Cloudflare Web Analytics) or APK downloads
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('.apk')) return;
+
+  const isFreshDoc = req.mode === 'navigate'
+    || url.pathname.endsWith('/')
+    || url.pathname.endsWith('.html')
+    || url.pathname.endsWith('/version.json');
+
+  if (isFreshDoc) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then(res => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then(c => c || caches.match('./index.html')))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req).then(cached => {

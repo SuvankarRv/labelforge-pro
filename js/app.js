@@ -112,7 +112,7 @@
     $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
 
     const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
-    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.5 · Open Source</span>';
+    $('toolTitle').innerHTML = 'CropMate <span class="ver-pill">v4.6 · Open Source</span>';
     $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
     $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
     $('dropHint').textContent = meta.hint;
@@ -896,7 +896,7 @@
           if (!document.querySelector('.modal-backdrop.open')) {
             openModal('mobileAppModal');
           }
-        }, 1100);
+        }, 450);
       }
     } catch {}
   }
@@ -925,7 +925,9 @@
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        try { reg.update(); } catch {}
+      }).catch(() => {});
     });
   }
 })();
