@@ -1,0 +1,635 @@
+/* LabelCropPro Studio App Controller */
+(() => {
+  // Set local worker when served over HTTP(S); gracefully disable worker on file:// to avoid CORS errors
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+  }
+
+  const TOOL_META = {
+    meesho: { title: 'Meesho Label Cropper', sub: 'Auto-crop under Total · big bold SKU, Size, QT & Time · 100% browser-side', prefix: 'Meesho', hint: 'Drops disclaimer & blank half · keeps Tax Invoice Total · stamps big bold SKU, Size, QT & Time.' },
+    flipkart: { title: 'Flipkart Label Cropper', sub: 'E-Kart label auto-crop (vertical + horizontal) · SKU caption underneath', prefix: 'Flipkart', hint: 'Trims E-Kart sheet sideways & downwards to keep just the label with big SKU.' },
+    amazon: { title: 'Amazon Label Cropper', sub: 'Pairs image-only label with its Tax Invoice · stamps SKU & QT', prefix: 'Amazon', hint: 'Matches each label page with its following invoice and prints big SKU & QT.' },
+    snapdeal: { title: 'Snapdeal Label Cropper', sub: 'Landscape vertical split · removes right-side invoice · big SKU caption', prefix: 'Snapdeal', hint: 'Splits landscape sheet to keep left label and extract SKU from right invoice.' },
+    ajio: { title: 'AJIO Label Match', sub: 'Pairs 4×6 labels with A4 invoices by AWB number automatically', prefix: 'AJIO', hint: 'Drop both 4×6 labels and A4 invoices together to pair & stamp SKU.' },
+    merge: { title: 'Merge PDF', sub: 'Combine multiple PDFs into one clean document in order', prefix: 'Merged', hint: 'Select as many PDFs as you want — drag pages to reorder before downloading.' },
+    rearrange: { title: 'Rearrange PDF Pages', sub: 'Drag & drop reorder, rotate 90°, duplicate or delete pages', prefix: 'Rearranged', hint: 'Reorder, rotate, duplicate or remove pages right inside the thumbnail grid.' },
+    crop: { title: 'Crop PDF Pages', sub: 'Draw an exact rectangle crop box and apply to one or all pages', prefix: 'Cropped', hint: 'Drop any PDF, click Draw Crop Box, drag your area, and apply to all pages.' },
+  };
+
+  const STORAGE_KEY = 'labelcroppro_studio_settings_v1';
+
+  const DEFAULT_OPTS = {
+    toolMode: 'meesho',
+    sortEnabled: true,
+    sortBy: 'courier_sku',
+    sizeOrder: 'small_first',
+    skuGroupsText: '',
+    showCaption: true,
+    capSku: true,
+    capSize: true,
+    capQty: true,
+    capColor: false,
+    capTime: true,
+    captionPct: 300,
+    showMessage: false,
+    messageText: 'Thank you for shopping with us!',
+    messageIcon: '',
+    messageBold: true,
+    showPageNumber: false,
+    showStoreQr: false,
+    storeName: 'MONDAL__STORE',
+    storeQrUrl: 'https://www.meesho.com',
+    storeQrCta: 'Follow our page',
+    keepInvoice: true,
+    invoiceScale: '1',
+    pageSize: 'crop',
+    fakeOrderDetect: true,
+    includeSummary: false,
+    autoDownload: false,
+    theme: 'light',
+  };
+
+  let opts = loadSettings();
+  let records = [];
+  let lastNaturalBytes = null; // 1:1 with records[] for crisp thumbnails/zoom
+  let lastExportBytes = null;
+  let currentZoomIdx = 0;
+  let cropTargetIdx = 0;
+  let cropDrawer = null;
+
+  const $ = id => document.getElementById(id);
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return { ...DEFAULT_OPTS, ...saved };
+    } catch {
+      return { ...DEFAULT_OPTS };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(opts));
+    } catch {}
+  }
+
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function setStatus(msg) {
+    $('statusLine').textContent = msg;
+  }
+
+  function setProgress(pct) {
+    const wrap = $('progressWrap');
+    const bar = $('progressBar');
+    if (pct === null) {
+      wrap.style.display = 'none';
+      bar.style.width = '0%';
+      return;
+    }
+    wrap.style.display = 'block';
+    bar.style.width = `${Math.max(4, Math.min(100, Math.round(pct * 100)))}%`;
+  }
+
+  function syncUiFromOpts() {
+    document.documentElement.setAttribute('data-theme', opts.theme);
+    $('themeBtn').textContent = opts.theme === 'dark' ? 'Light' : 'Dark';
+
+    const meta = TOOL_META[opts.toolMode] || TOOL_META.meesho;
+    $('toolTitle').innerHTML = 'LabelForge <span class="brand-pro-tag">Pro</span>';
+    $('toolSubtitle').textContent = `${meta.title} · ${meta.sub}`;
+    $('sidebarHeading').textContent = `${opts.toolMode.charAt(0).toUpperCase() + opts.toolMode.slice(1)} settings`;
+    $('dropHint').textContent = meta.hint;
+    if (!$('filePrefix').dataset.touched) $('filePrefix').value = `LabelForge_${meta.prefix}`;
+
+    document.querySelectorAll('.tool-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tool === opts.toolMode);
+    });
+
+    $('sortEnabled').checked = opts.sortEnabled;
+    $('sortBy').value = opts.sortBy;
+    $('sizeOrder').value = opts.sizeOrder;
+    $('showCaption').checked = opts.showCaption;
+    $('capSku').checked = opts.capSku;
+    $('capSize').checked = opts.capSize;
+    $('capQty').checked = opts.capQty;
+    $('capColor').checked = opts.capColor;
+    $('capTime').checked = opts.capTime;
+    $('captionSize').value = String(opts.captionPct);
+    $('captionSizeVal').textContent = `${opts.captionPct}%`;
+    $('showMessage').checked = opts.showMessage;
+    $('messageText').value = opts.messageText;
+    $('messageBold').checked = opts.messageBold;
+    $('showPageNumber').checked = opts.showPageNumber;
+    $('showStoreQr').checked = opts.showStoreQr;
+    $('storeName').value = opts.storeName;
+    $('storeQrUrl').value = opts.storeQrUrl;
+    $('storeQrCta').value = opts.storeQrCta;
+    $('keepInvoice').checked = opts.keepInvoice;
+    $('invoiceScale').value = String(opts.invoiceScale);
+    $('pageSize').value = opts.pageSize;
+    $('fakeOrderDetect').checked = opts.fakeOrderDetect;
+    $('includeSummary').checked = opts.includeSummary;
+    $('autoDownload').checked = opts.autoDownload;
+    $('skuGroupsText').value = opts.skuGroupsText;
+
+    document.querySelectorAll('#iconPicks .icon-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.icon === opts.messageIcon);
+    });
+
+    $('qrMiniStore').textContent = opts.storeName || 'Your Store';
+    $('qrMiniCta').textContent = opts.storeQrCta || 'Follow our page';
+    window.LCPCaption.drawMiniQrCanvas($('qrMiniCanvas'), opts.storeQrUrl);
+
+    const groupCount = Object.keys(window.LCPDetect.parseSkuGroups(opts.skuGroupsText)).length;
+    $('skuGroupsHint').textContent = groupCount
+      ? `${groupCount} SKU alias(es) active.`
+      : 'Group different SKUs as one for sorting & summary counts.';
+  }
+
+  function readOptsFromUi() {
+    opts.sortEnabled = $('sortEnabled').checked;
+    opts.sortBy = $('sortBy').value;
+    opts.sizeOrder = $('sizeOrder').value;
+    opts.showCaption = $('showCaption').checked;
+    opts.capSku = $('capSku').checked;
+    opts.capSize = $('capSize').checked;
+    opts.capQty = $('capQty').checked;
+    opts.capColor = $('capColor').checked;
+    opts.capTime = $('capTime').checked;
+    opts.captionPct = Number($('captionSize').value) || 300;
+    opts.showMessage = $('showMessage').checked;
+    opts.messageText = $('messageText').value;
+    opts.messageBold = $('messageBold').checked;
+    opts.showPageNumber = $('showPageNumber').checked;
+    opts.showStoreQr = $('showStoreQr').checked;
+    opts.storeName = $('storeName').value;
+    opts.storeQrUrl = $('storeQrUrl').value;
+    opts.storeQrCta = $('storeQrCta').value;
+    opts.keepInvoice = $('keepInvoice').checked;
+    opts.invoiceScale = $('invoiceScale').value;
+    opts.pageSize = $('pageSize').value;
+    opts.fakeOrderDetect = $('fakeOrderDetect').checked;
+    opts.includeSummary = $('includeSummary').checked;
+    opts.autoDownload = $('autoDownload').checked;
+    saveSettings();
+    syncUiFromOpts();
+  }
+
+  function updateStatsAndButtons() {
+    const has = records.length > 0;
+    ['addMoreBtn', 'manualCropOpenBtn', 'summaryModalBtn', 'printBtn', 'clearBtn', 'downloadBtn'].forEach(id => {
+      $(id).disabled = !has;
+    });
+    const sum = window.LCPEngine.computeSummary(records, opts.skuGroupsText);
+    const flagged = records.filter(r => !r.info.detected && !r.info.isInvoiceCompanion).length;
+
+    $('statPages').textContent = `${records.length} label${records.length === 1 ? '' : 's'}`;
+    $('statQty').style.display = sum.totalQty > 0 ? 'inline-flex' : 'none';
+    $('statQty').textContent = `${sum.totalQty} total QT`;
+    $('statFlagged').style.display = flagged > 0 ? 'inline-flex' : 'none';
+    $('statFlagged').textContent = `${flagged} check`;
+    $('statRisk').style.display = sum.riskCount > 0 ? 'inline-flex' : 'none';
+    $('statRisk').textContent = `${sum.riskCount} repeat/COD alert`;
+
+    $('gridSection').style.display = has ? 'block' : 'none';
+  }
+
+  async function rebuildPreviewAndGrid() {
+    if (!records.length) {
+      updateStatsAndButtons();
+      return;
+    }
+    setProgress(0.25);
+    setStatus('Rendering updated preview...');
+    try {
+      // Natural 1:1 per-record preview PDF so thumbnails & zoom map directly to records[]
+      const thumbOpts = { ...opts, pageSize: 'crop', includeSummary: false };
+      lastNaturalBytes = await window.LCPEngine.buildPdf(records, thumbOpts, true, p => setProgress(0.25 + p * 0.5));
+      lastExportBytes = null; // built lazily or right away when exporting
+
+      await window.LCPGrid.renderGrid($('pageGrid'), records, lastNaturalBytes, {
+        onReorder: async (from, to) => {
+          const [moved] = records.splice(from, 1);
+          records.splice(to, 0, moved);
+          await rebuildPreviewAndGrid();
+        },
+        onRotate: async idx => {
+          records[idx].rotation = (records[idx].rotation + 90) % 360;
+          await rebuildPreviewAndGrid();
+        },
+        onCrop: idx => openCropModal(idx),
+        onDuplicate: async idx => {
+          const copy = { ...records[idx], id: `dup_${Date.now()}_${Math.random().toString(36).slice(2, 5)}` };
+          records.splice(idx + 1, 0, copy);
+          await rebuildPreviewAndGrid();
+        },
+        onDelete: async idx => {
+          records.splice(idx, 1);
+          await rebuildPreviewAndGrid();
+        },
+        onZoom: idx => openZoomModal(idx),
+      });
+
+      updateStatsAndButtons();
+      setProgress(null);
+      setStatus(`Ready! ${records.length} page(s) processed with ${opts.keepInvoice ? 'Tax Invoice kept' : 'label-only crop'} and ${opts.captionPct}% bold SKU.`);
+    } catch (err) {
+      console.error(err);
+      setProgress(null);
+      setStatus('Error: ' + err.message);
+      toast('Error processing PDF: ' + err.message);
+    }
+  }
+
+  async function ingestSelectedFiles(fileList, append = false) {
+    const valid = [];
+    for (const file of Array.from(fileList)) {
+      try {
+        const buf = await file.arrayBuffer();
+        const hdr = new TextDecoder('latin1').decode(buf.slice(0, 5));
+        if (hdr === '%PDF-') valid.push({ name: file.name, bytes: new Uint8Array(buf) });
+      } catch {}
+    }
+    if (!valid.length) {
+      toast('Please choose valid PDF file(s).');
+      return;
+    }
+    $('fileListLabel').textContent = valid.map(f => f.name).join(', ');
+    setProgress(0.1);
+    setStatus(`Reading ${valid.length} PDF file(s)...`);
+
+    try {
+      const incoming = await window.LCPEngine.ingestFiles(valid, opts.toolMode, opts, p => setProgress(p));
+      records = append ? records.concat(incoming) : incoming;
+      if (opts.fakeOrderDetect) {
+        records.forEach(r => r.riskReason = '');
+        window.LCPDetect.detectRepeatOrders(records);
+      }
+      if (opts.sortEnabled && opts.sortBy !== 'original') {
+        window.LCPEngine.sortRecords(records, opts);
+      }
+      await rebuildPreviewAndGrid();
+
+      if (opts.toolMode === 'crop' && records.length && !append) {
+        openCropModal(0);
+      }
+
+      const flagged = records.filter(r => !r.info.detected && !r.info.isInvoiceCompanion).length;
+      if (opts.autoDownload && flagged === 0 && records.length > 0) {
+        await exportPdf('download');
+      }
+    } catch (err) {
+      console.error(err);
+      setProgress(null);
+      setStatus('Error reading PDF: ' + err.message);
+    }
+  }
+
+  function buildFileName() {
+    const prefix = ($('filePrefix').value || opts.toolMode).replace(/[^A-Za-z0-9_\-]/g, '_') || 'Labels';
+    const d = new Date();
+    const stamp = `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}${d.getFullYear()}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+    return `${prefix}_${stamp}.pdf`;
+  }
+
+  async function exportPdf(action = 'download') {
+    if (!records.length) return;
+    $('downloadBtn').disabled = true;
+    $('printBtn').disabled = true;
+    setProgress(0.2);
+    setStatus('Building final PDF...');
+    try {
+      const bytes = await window.LCPEngine.buildPdf(records, opts, false, p => setProgress(0.2 + p * 0.78));
+      lastExportBytes = bytes;
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+
+      if (action === 'print') {
+        const win = window.open(url, '_blank');
+        if (!win) toast('Allow pop-ups to open print view.');
+      } else {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = buildFileName();
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast(`Downloaded ${buildFileName()}`);
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      setProgress(null);
+      setStatus(`Done! Exported ${records.filter(r => !r.held).length} label(s) (${opts.pageSize}).`);
+    } catch (err) {
+      console.error(err);
+      setProgress(null);
+      setStatus('Export error: ' + err.message);
+    } finally {
+      updateStatsAndButtons();
+    }
+  }
+
+  // Modals
+  function openModal(id) { $(id).classList.add('open'); }
+  function closeModal(id) { $(id).classList.remove('open'); }
+
+  async function openZoomModal(idx) {
+    if (!lastNaturalBytes || idx < 0 || idx >= records.length) return;
+    currentZoomIdx = idx;
+    openModal('previewModal');
+    const doc = await pdfjsLib.getDocument({ data: lastNaturalBytes.slice(0) }).promise;
+    const pg = await doc.getPage(idx + 1);
+    const vp = pg.getViewport({ scale: 1.35 });
+    const canvas = $('previewModalCanvas');
+    canvas.width = vp.width;
+    canvas.height = vp.height;
+    await pg.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+    const sku = records[idx].info.products.map(p => p.sku).join(' + ') || records[idx].fileName;
+    $('previewModalTitle').textContent = `Page #${idx + 1} / ${records.length} — ${sku}`;
+    $('prevModalBtn').disabled = idx <= 0;
+    $('nextModalBtn').disabled = idx >= records.length - 1;
+  }
+
+  function openRiskModal() {
+    const list = $('riskList');
+    list.innerHTML = '';
+    const flagged = records.map((r, i) => ({ r, i })).filter(x => x.r.riskReason);
+    if (!flagged.length) {
+      list.innerHTML = '<div class="empty-hint">No repeat or suspicious COD orders detected in this batch.</div>';
+    } else {
+      for (const { r, i } of flagged) {
+        const item = document.createElement('div');
+        item.className = 'risk-item';
+        const left = document.createElement('div');
+        const title = document.createElement('div');
+        title.style.fontWeight = '700';
+        title.style.fontSize = '0.86rem';
+        title.textContent = `#${i + 1} · ${r.info.buyerName || 'Unknown buyer'} (${r.info.pin || '-'}) — ${r.info.products[0]?.sku || ''}`;
+        const reason = document.createElement('div');
+        reason.className = 'risk-reason';
+        reason.textContent = r.riskReason;
+        left.append(title, reason);
+
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-sm ' + (r.held ? 'btn-danger' : 'btn-secondary');
+        btn.textContent = r.held ? 'Held (Excluded)' : 'Hold Order';
+        btn.addEventListener('click', async () => {
+          r.held = !r.held;
+          openRiskModal();
+          await rebuildPreviewAndGrid();
+        });
+        item.append(left, btn);
+        list.appendChild(item);
+      }
+    }
+    openModal('riskModal');
+  }
+
+  function openSummaryModal() {
+    const sum = window.LCPEngine.computeSummary(records, opts.skuGroupsText);
+    const body = $('summaryModalBody');
+    const couriersHtml = Object.entries(sum.courierCounts)
+      .map(([k, v]) => `<span class="stat-chip">${k}: ${v}</span>`).join(' ');
+    const rowsHtml = sum.skuRows.map(r =>
+      `<tr><td style="padding:6px;border-bottom:1px solid var(--border);">${escapeHtml(r.sku)}</td>` +
+      `<td style="padding:6px;border-bottom:1px solid var(--border);">${escapeHtml(r.size)}</td>` +
+      `<td style="padding:6px;border-bottom:1px solid var(--border);font-weight:700;text-align:right;">${r.qty}</td></tr>`
+    ).join('');
+
+    body.innerHTML = `
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+        <span class="stat-chip ok">Labels: ${sum.totalLabels}</span>
+        <span class="stat-chip">Total QT: ${sum.totalQty}</span>
+        <span class="stat-chip">COD: ${sum.codCount}</span>
+        <span class="stat-chip">Prepaid: ${sum.prepaidCount}</span>
+        <span class="stat-chip warn">Held: ${sum.heldCount}</span>
+      </div>
+      <div style="margin-bottom:0.85rem;"><strong style="font-size:0.84rem;">Couriers:</strong><div style="margin-top:0.35rem;display:flex;gap:0.4rem;flex-wrap:wrap;">${couriersHtml || '-'}</div></div>
+      <strong style="font-size:0.84rem;">SKU Picking Table</strong>
+      <table style="width:100%;border-collapse:collapse;margin-top:0.35rem;font-size:0.82rem;">
+        <thead><tr><th style="text-align:left;padding:6px;border-bottom:2px solid var(--border-strong);">SKU</th><th style="text-align:left;padding:6px;border-bottom:2px solid var(--border-strong);">Size</th><th style="text-align:right;padding:6px;border-bottom:2px solid var(--border-strong);">QT</th></tr></thead>
+        <tbody>${rowsHtml || '<tr><td colspan="3" style="padding:10px;color:var(--muted);">No SKUs extracted.</td></tr>'}</tbody>
+      </table>
+    `;
+    openModal('summaryModal');
+  }
+
+  function escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  async function openCropModal(idx) {
+    if (!records[idx]) return;
+    cropTargetIdx = idx;
+    if (!cropDrawer) {
+      cropDrawer = window.LCPGrid.setupCropDrawer($('cropStage'), $('cropCanvas'), $('cropRect'));
+    }
+    openModal('cropModal');
+    await cropDrawer.loadPage(records[idx]);
+  }
+
+  // Wire UI Events
+  function bindEvents() {
+    $('filePrefix').addEventListener('input', () => { $('filePrefix').dataset.touched = '1'; });
+
+    $('openAboutBtn').addEventListener('click', () => openModal('aboutModal'));
+
+    const stage3d = $('dropVisualStage');
+    const hero3d = $('heroPreview3d');
+    if (stage3d && hero3d) {
+      stage3d.addEventListener('mousemove', e => {
+        const r = stage3d.getBoundingClientRect();
+        const px = (e.clientX - r.left) / r.width - 0.5;
+        const py = (e.clientY - r.top) / r.height - 0.5;
+        hero3d.style.animation = 'none';
+        hero3d.style.transform = `rotateX(${(-py * 16).toFixed(2)}deg) rotateY(${(px * 18).toFixed(2)}deg) translateY(-4px)`;
+      });
+      stage3d.addEventListener('mouseleave', () => {
+        hero3d.style.transform = '';
+        hero3d.style.animation = '';
+      });
+    }
+
+    $('toggleSidebarBtn').addEventListener('click', () => {
+      const ws = $('workspace');
+      ws.classList.toggle('no-sidebar');
+      $('toggleSidebarBtn').classList.toggle('active', !ws.classList.contains('no-sidebar'));
+    });
+
+    $('themeBtn').addEventListener('click', () => {
+      opts.theme = opts.theme === 'dark' ? 'light' : 'dark';
+      saveSettings();
+      syncUiFromOpts();
+    });
+
+    document.querySelectorAll('.tool-tab').forEach(tab => {
+      tab.addEventListener('click', async () => {
+        opts.toolMode = tab.dataset.tool;
+        saveSettings();
+        syncUiFromOpts();
+        if (records.length) {
+          // Re-detect using new mode
+          const seenFiles = [];
+          const seenKeys = new Set();
+          records.forEach(r => {
+            const k = r.fileName + ':' + r.fileBytes.byteLength;
+            if (!seenKeys.has(k)) { seenKeys.add(k); seenFiles.push({ name: r.fileName, bytes: r.fileBytes }); }
+          });
+          records = await window.LCPEngine.ingestFiles(seenFiles, opts.toolMode, opts);
+          await rebuildPreviewAndGrid();
+        }
+      });
+    });
+
+    // Drop zone
+    let appendMode = false;
+    $('chooseFilesBtn').addEventListener('click', e => { e.stopPropagation(); appendMode = false; $('fileInput').click(); });
+    $('dropZone').addEventListener('click', () => { appendMode = false; $('fileInput').click(); });
+    $('addMoreBtn').addEventListener('click', () => { appendMode = true; $('fileInput').click(); });
+    $('fileInput').addEventListener('change', e => {
+      if (e.target.files.length) ingestSelectedFiles(e.target.files, appendMode);
+      e.target.value = '';
+    });
+    $('dropZone').addEventListener('dragover', e => { e.preventDefault(); $('dropZone').classList.add('dragover'); });
+    $('dropZone').addEventListener('dragleave', () => $('dropZone').classList.remove('dragover'));
+    $('dropZone').addEventListener('drop', e => {
+      e.preventDefault();
+      $('dropZone').classList.remove('dragover');
+      if (e.dataTransfer.files.length) ingestSelectedFiles(e.dataTransfer.files, false);
+    });
+
+    // Settings inputs
+    let timer = null;
+    const onSettingChange = () => {
+      readOptsFromUi();
+      clearTimeout(timer);
+      if (records.length) {
+        timer = setTimeout(async () => {
+          if (opts.fakeOrderDetect) {
+            records.forEach(r => r.riskReason = '');
+            window.LCPDetect.detectRepeatOrders(records);
+          } else {
+            records.forEach(r => { r.riskReason = ''; r.held = false; });
+          }
+          if (opts.sortEnabled && opts.sortBy !== 'original') {
+            window.LCPEngine.sortRecords(records, opts);
+          }
+          await rebuildPreviewAndGrid();
+        }, 200);
+      }
+    };
+
+    [
+      'sortEnabled', 'sortBy', 'sizeOrder', 'showCaption', 'capSku', 'capSize', 'capQty',
+      'capColor', 'capTime', 'showMessage', 'messageBold', 'showPageNumber', 'showStoreQr',
+      'keepInvoice', 'invoiceScale', 'pageSize', 'fakeOrderDetect', 'includeSummary', 'autoDownload',
+    ].forEach(id => $(id).addEventListener('change', onSettingChange));
+
+    ['captionSize', 'messageText', 'storeName', 'storeQrUrl', 'storeQrCta'].forEach(id => {
+      $(id).addEventListener('input', () => {
+        if (id === 'captionSize') $('captionSizeVal').textContent = `${$('captionSize').value}%`;
+        onSettingChange();
+      });
+    });
+
+    $('messagePreset').addEventListener('change', () => {
+      const val = $('messagePreset').value;
+      if (val !== 'custom') {
+        $('messageText').value = val;
+        onSettingChange();
+      } else {
+        $('messageText').focus();
+      }
+    });
+
+    document.querySelectorAll('#iconPicks .icon-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        opts.messageIcon = btn.dataset.icon;
+        onSettingChange();
+      });
+    });
+
+    $('resetSettingsBtn').addEventListener('click', async () => {
+      opts = { ...DEFAULT_OPTS, toolMode: opts.toolMode, theme: opts.theme };
+      saveSettings();
+      syncUiFromOpts();
+      toast('Settings reset to defaults');
+      if (records.length) await rebuildPreviewAndGrid();
+    });
+
+    // Buttons
+    $('reprocessBtn').addEventListener('click', rebuildPreviewAndGrid);
+    $('downloadBtn').addEventListener('click', () => exportPdf('download'));
+    $('printBtn').addEventListener('click', () => exportPdf('print'));
+    $('summaryModalBtn').addEventListener('click', openSummaryModal);
+    $('statRisk').addEventListener('click', openRiskModal);
+    $('manualCropOpenBtn').addEventListener('click', () => openCropModal(0));
+    $('clearBtn').addEventListener('click', () => {
+      records = [];
+      lastNaturalBytes = null;
+      lastExportBytes = null;
+      $('pageGrid').innerHTML = '';
+      $('fileListLabel').textContent = '';
+      updateStatsAndButtons();
+      setStatus('Cleared. Drop new PDFs to begin.');
+    });
+
+    // Modals close buttons
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', () => closeModal(btn.dataset.close));
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(bg => {
+      bg.addEventListener('click', e => { if (e.target === bg) bg.classList.remove('open'); });
+    });
+
+    $('prevModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx - 1));
+    $('nextModalBtn').addEventListener('click', () => openZoomModal(currentZoomIdx + 1));
+
+    $('openSkuGroupsBtn').addEventListener('click', () => openModal('skuGroupsModal'));
+    $('saveSkuGroupsBtn').addEventListener('click', async () => {
+      opts.skuGroupsText = $('skuGroupsText').value;
+      saveSettings();
+      syncUiFromOpts();
+      closeModal('skuGroupsModal');
+      if (records.length) {
+        if (opts.sortEnabled && opts.sortBy !== 'original') window.LCPEngine.sortRecords(records, opts);
+        await rebuildPreviewAndGrid();
+      }
+      toast('SKU groups saved');
+    });
+
+    // Crop modal actions
+    $('clearCropBtn').addEventListener('click', async () => {
+      if (cropDrawer) cropDrawer.clear();
+      records[cropTargetIdx].customCrop = null;
+      closeModal('cropModal');
+      await rebuildPreviewAndGrid();
+    });
+    $('applyCropOneBtn').addEventListener('click', async () => {
+      const rect = cropDrawer ? cropDrawer.getPdfCropRect() : null;
+      if (!rect) { toast('Draw a rectangle on the page first.'); return; }
+      records[cropTargetIdx].customCrop = rect;
+      closeModal('cropModal');
+      await rebuildPreviewAndGrid();
+    });
+    $('applyCropAllBtn').addEventListener('click', async () => {
+      const rect = cropDrawer ? cropDrawer.getPdfCropRect() : null;
+      if (!rect) { toast('Draw a rectangle on the page first.'); return; }
+      records.forEach(r => { r.customCrop = { ...rect }; });
+      closeModal('cropModal');
+      await rebuildPreviewAndGrid();
+      toast('Custom crop applied to all pages');
+    });
+  }
+
+  syncUiFromOpts();
+  bindEvents();
+  updateStatsAndButtons();
+})();

@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LabelForge Pro — 3D Smart Shipping Label Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Ambient 3D floating orbs -->
+  <div class="bg-scene" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo-wrap"><div class="brand-logo">LF</div></div>
+      <div>
+        <h1 id="toolTitle">LabelForge <span class="brand-pro-tag">Pro</span></h1>
+        <small id="toolSubtitle">Auto-crop under Total · big bold SKU, Size, QT &amp; Time · 100% browser-side</small>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <span class="privacy-badge">Offline · No upload</span>
+      <div class="filename-wrap">
+        <span>Save as</span>
+        <input type="text" id="filePrefix" value="LabelForge_Meesho" maxlength="40" />
+        <span>.pdf</span>
+      </div>
+      <button class="pill-btn about-btn" id="openAboutBtn">About &amp; Guide</button>
+      <button class="pill-btn active" id="toggleSidebarBtn">Settings</button>
+      <button class="pill-btn" id="themeBtn" title="Toggle Dark/Light Theme">Dark</button>
+    </div>
+  </header>
+
+  <!-- Marketplace & PDF Tool Tabs -->
+  <nav class="tool-bar" id="toolBar">
+    <button class="tool-tab active" data-tool="meesho">Meesho</button>
+    <button class="tool-tab" data-tool="flipkart">Flipkart</button>
+    <button class="tool-tab" data-tool="amazon">Amazon</button>
+    <button class="tool-tab" data-tool="snapdeal">Snapdeal</button>
+    <button class="tool-tab" data-tool="ajio">AJIO Match</button>
+    <button class="tool-tab" data-tool="merge">Merge PDF</button>
+    <button class="tool-tab" data-tool="rearrange">Rearrange Pages</button>
+    <button class="tool-tab" data-tool="crop">Manual Crop</button>
+  </nav>
+
+  <!-- Main Workspace -->
+  <div class="workspace" id="workspace">
+    <!-- Left Settings Sidebar -->
+    <aside class="card sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <h2 id="sidebarHeading">Meesho settings</h2>
+        <button class="btn btn-secondary btn-sm" id="resetSettingsBtn">Reset</button>
+      </div>
+
+      <!-- Group 1: Order of the stack -->
+      <div class="group" data-group="order">
+        <div class="group-label">Order of the stack</div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Sort the stack by</span>
+            <label class="switch"><input type="checkbox" id="sortEnabled" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-body">
+            <div class="field" style="margin-top:0">
+              <select id="sortBy">
+                <option value="courier_sku">Courier, then SKU</option>
+                <option value="sku">SKU (A to Z)</option>
+                <option value="color">Colour, then SKU</option>
+                <option value="size">Size, then SKU</option>
+                <option value="account">Seller / Account</option>
+                <option value="original">Original upload order</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="sizeOrder">Size order</label>
+              <select id="sizeOrder">
+                <option value="small_first">Small first (XS → XXL → Free Size)</option>
+                <option value="big_first">Big first (XXL → XS)</option>
+                <option value="alpha">A to Z / Numeric</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>SKU groups (alias merge)</span>
+            <button class="btn btn-secondary btn-sm" id="openSkuGroupsBtn">Edit</button>
+          </div>
+          <div class="setting-sub" id="skuGroupsHint">Group different SKUs as one for sorting &amp; summary counts.</div>
+        </div>
+      </div>
+
+      <!-- Group 2: On every label -->
+      <div class="group" data-group="label">
+        <div class="group-label">On every label</div>
+
+        <!-- Caption -->
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Big SKU Caption</span>
+            <label class="switch"><input type="checkbox" id="showCaption" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-body">
+            <div class="chips">
+              <label class="chip"><input type="checkbox" id="capSku" checked /> SKU</label>
+              <label class="chip"><input type="checkbox" id="capSize" checked /> Size</label>
+              <label class="chip"><input type="checkbox" id="capQty" checked /> QT</label>
+              <label class="chip"><input type="checkbox" id="capColor" /> Color</label>
+              <label class="chip"><input type="checkbox" id="capTime" checked /> Time</label>
+            </div>
+            <div class="field">
+              <label for="captionSize"><span>Caption size</span><span id="captionSizeVal">300%</span></label>
+              <input type="range" id="captionSize" min="100" max="350" step="10" value="300" />
+              <div class="setting-sub">Relative to Meesho's own SKU line (11pt). 300% = ~33pt bold SKU.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Message -->
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Message above label</span>
+            <label class="switch"><input type="checkbox" id="showMessage" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-body">
+            <div class="field" style="margin-top:0">
+              <select id="messagePreset">
+                <option value="Thank you for shopping with us!">Thank you for shopping with us!</option>
+                <option value="Thank you for your order!">Thank you for your order!</option>
+                <option value="Loved your purchase? Leave a review!">Loved your purchase? Leave a review!</option>
+                <option value="Handle with care - fragile contents">Handle with care - fragile contents</option>
+                <option value="custom">Custom message...</option>
+              </select>
+            </div>
+            <div class="field">
+              <input type="text" id="messageText" maxlength="60" value="Thank you for shopping with us!" />
+            </div>
+            <div class="icon-picks" id="iconPicks">
+              <button type="button" class="icon-btn active" data-icon="" title="None">×</button>
+              <button type="button" class="icon-btn" data-icon="*" title="Star">★</button>
+              <button type="button" class="icon-btn" data-icon="+" title="Plus">✦</button>
+              <button type="button" class="icon-btn" data-icon="!" title="Alert">!</button>
+              <button type="button" class="icon-btn" data-icon=">" title="Arrow">➤</button>
+            </div>
+            <label class="chip" style="margin-top:0.45rem"><input type="checkbox" id="messageBold" checked /> Bold message</label>
+          </div>
+        </div>
+
+        <!-- Page Number -->
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Page number (1, 2, 3...)</span>
+            <label class="switch"><input type="checkbox" id="showPageNumber" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-sub">Prints sequential stack number in top-right corner.</div>
+        </div>
+
+        <!-- Store & Brand QR -->
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Store &amp; Brand QR card</span>
+            <label class="switch"><input type="checkbox" id="showStoreQr" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-body">
+            <div class="field" style="margin-top:0">
+              <label for="storeName">Store Name</label>
+              <input type="text" id="storeName" maxlength="32" value="MONDAL__STORE" />
+            </div>
+            <div class="field">
+              <label for="storeQrUrl">QR Link (Meesho / Instagram / WhatsApp / Web)</label>
+              <input type="url" id="storeQrUrl" value="https://www.meesho.com" placeholder="https://..." />
+            </div>
+            <div class="field">
+              <label for="storeQrCta">QR Text</label>
+              <input type="text" id="storeQrCta" maxlength="24" value="Follow our page" />
+            </div>
+            <div class="qr-preview-mini">
+              <span id="qrMiniStore">MONDAL__STORE</span>
+              <div style="display:flex;align-items:center;gap:0.45rem;">
+                <canvas id="qrMiniCanvas" width="42" height="42"></canvas>
+                <span id="qrMiniCta" style="max-width:68px;line-height:1.15;font-size:0.68rem;">Follow our page</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Group 3: Paper -->
+      <div class="group" data-group="paper">
+        <div class="group-label">Paper &amp; Invoice</div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Keep Tax Invoice</span>
+            <label class="switch"><input type="checkbox" id="keepInvoice" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-sub">ON: cuts cleanly right under Total row (disclaimer &amp; blank half removed). OFF: label only.</div>
+          <div class="field">
+            <label for="invoiceScale">Invoice compactness</label>
+            <select id="invoiceScale">
+              <option value="1">Full (100%)</option>
+              <option value="0.9">Compact (90%)</option>
+              <option value="0.8">Small (80%)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="field" style="margin-top:0">
+            <label for="pageSize">Page size</label>
+            <select id="pageSize">
+              <optgroup label="Natural">
+                <option value="crop">Crop size (Default)</option>
+              </optgroup>
+              <optgroup label="Thermal roll">
+                <option value="4x6">4 × 6 in</option>
+                <option value="4x4">4 × 4 in</option>
+                <option value="3x5">3 × 5 in</option>
+              </optgroup>
+              <optgroup label="A4 sheet">
+                <option value="a4_4">4 per sheet (2×2)</option>
+                <option value="a4_6">6 per sheet (2×3 · no invoice)</option>
+                <option value="a4_8">8 per sheet (2×4 · no invoice)</option>
+              </optgroup>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Group 4: After cropping -->
+      <div class="group" data-group="after">
+        <div class="group-label">After cropping</div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Repeat / Fake Order Alert</span>
+            <label class="switch"><input type="checkbox" id="fakeOrderDetect" checked /><span class="slider"></span></label>
+          </div>
+          <div class="setting-sub">Detects same buyer/address placing repeat or multiple COD orders.</div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Include Dispatch Summary page</span>
+            <label class="switch"><input type="checkbox" id="includeSummary" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-sub">Prepends courier counts &amp; SKU picking totals at page 1.</div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-head">
+            <span>Download automatically</span>
+            <label class="switch"><input type="checkbox" id="autoDownload" /><span class="slider"></span></label>
+          </div>
+          <div class="setting-sub">Saves PDF automatically when a clean batch finishes.</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Right Column -->
+    <main class="main-col">
+      <!-- Drop Zone -->
+      <section class="card drop-card">
+        <div class="drop-visual" id="dropVisualStage">
+          <div class="preview-3d-stage" id="heroPreview3d">
+            <svg width="246" height="164" viewBox="0 0 240 160" aria-label="Before and after label preview">
+              <!-- Before -->
+              <rect x="10" y="10" width="88" height="140" rx="4" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+              <rect x="16" y="17" width="36" height="22" fill="#e2e8f0"/>
+              <rect x="56" y="17" width="36" height="22" fill="#1e293b"/>
+              <rect x="73" y="21" width="15" height="15" fill="#fff"/>
+              <rect x="16" y="44" width="76" height="10" fill="#cbd5e1"/>
+              <rect x="16" y="59" width="76" height="18" fill="#e2e8f0"/>
+              <rect x="16" y="83" width="76" height="24" fill="#f1f5f9" stroke="#e2e8f0"/>
+              <rect x="16" y="114" width="76" height="12" fill="#f1f5f9"/>
+              <rect x="16" y="132" width="76" height="10" fill="#f8fafc"/>
+              <!-- Arrow -->
+              <path d="M108 80 H130 M124 74 L131 80 L124 86" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+              <!-- After -->
+              <rect x="140" y="10" width="90" height="140" rx="4" fill="#fff" stroke="#0f172a" stroke-width="1.8"/>
+              <rect x="146" y="17" width="36" height="20" fill="#cbd5e1"/>
+              <rect x="186" y="17" width="38" height="20" fill="#0f172a"/>
+              <rect x="206" y="20" width="14" height="14" fill="#fff"/>
+              <rect x="146" y="42" width="78" height="9" fill="#94a3b8"/>
+              <rect x="146" y="55" width="78" height="26" fill="#f1f5f9" stroke="#cbd5e1"/>
+              <!-- Big SKU caption -->
+              <rect x="145" y="86" width="80" height="22" fill="#fff" stroke="#0f172a" stroke-width="1.6"/>
+              <line x1="159" y1="86" x2="159" y2="108" stroke="#0f172a" stroke-width="1"/>
+              <text x="147" y="99" font-size="5" fill="#0f172a">SKU</text>
+              <text x="162" y="100" font-size="7.5" font-weight="800" fill="#0f172a">BIG SKU</text>
+              <rect x="145" y="108" width="80" height="15" fill="#fff" stroke="#0f172a" stroke-width="1.6"/>
+              <line x1="173" y1="108" x2="173" y2="123" stroke="#0f172a" stroke-width="1"/>
+              <line x1="192" y1="108" x2="192" y2="123" stroke="#0f172a" stroke-width="1"/>
+              <text x="148" y="118" font-size="5" font-weight="700" fill="#0f172a">Size XL</text>
+              <text x="176" y="118" font-size="5" font-weight="700" fill="#0f172a">QT 1</text>
+              <text x="195" y="118" font-size="4.6" font-weight="700" fill="#0f172a">Time</text>
+              <!-- Store QR -->
+              <rect x="145" y="128" width="80" height="17" rx="4" fill="#fff" stroke="#0f172a" stroke-width="1.4"/>
+              <text x="151" y="138.5" font-size="5" font-weight="700" fill="#0f172a">Your store</text>
+              <rect x="188" y="131" width="11" height="11" fill="#0f172a"/>
+              <text x="202" y="138.5" font-size="4.3" font-weight="700" fill="#0f172a">Follow</text>
+            </svg>
+          </div>
+          <div class="drop-visual-caption" id="dropHint">
+            Drops disclaimer &amp; blank half · keeps Tax Invoice Total · stamps big bold SKU, Size, QT &amp; Time.
+          </div>
+        </div>
+
+        <div class="drop-zone" id="dropZone">
+          <div class="upload-ico">↑</div>
+          <h3>Drop PDFs here</h3>
+          <p id="dropSub">or click to browse — select multiple label exports at once</p>
+          <button type="button" class="btn" id="chooseFilesBtn">+ Choose PDFs</button>
+          <div id="fileListLabel" style="margin-top:0.65rem;font-size:0.78rem;color:var(--muted);"></div>
+          <input type="file" id="fileInput" accept="application/pdf,.pdf,*" multiple />
+        </div>
+      </section>
+
+      <!-- Action & Status Bar -->
+      <section class="card action-bar">
+        <div class="action-stats">
+          <span class="stat-chip" id="statPages">0 labels</span>
+          <span class="stat-chip ok" id="statQty" style="display:none">0 qty</span>
+          <span class="stat-chip warn" id="statFlagged" style="display:none">0 flagged</span>
+          <span class="stat-chip bad" id="statRisk" style="display:none">0 repeat/COD alerts</span>
+        </div>
+        <div class="action-buttons">
+          <button class="btn btn-secondary btn-sm" id="addMoreBtn" disabled>+ Add PDF</button>
+          <button class="btn btn-secondary btn-sm" id="manualCropOpenBtn" disabled>Draw Crop Box</button>
+          <button class="btn btn-secondary btn-sm" id="summaryModalBtn" disabled>Summary</button>
+          <button class="btn btn-secondary btn-sm" id="printBtn" disabled>Print</button>
+          <button class="btn btn-secondary btn-sm" id="clearBtn" disabled>Clear</button>
+          <button class="btn btn-success" id="downloadBtn" disabled>Download PDF</button>
+        </div>
+        <div class="progress-wrap" id="progressWrap"><div class="progress-bar" id="progressBar"></div></div>
+      </section>
+
+      <div class="status-line" id="statusLine">Drop any Meesho, Flipkart, Amazon, Snapdeal, or AJIO label PDF to start automatically.</div>
+
+      <!-- Interactive Page Grid -->
+      <section class="card grid-section" id="gridSection">
+        <div class="grid-header">
+          <h3>Label Preview Grid <span style="font-weight:400;color:var(--muted);font-size:0.8rem;">(drag cards to reorder · click thumbnail to zoom)</span></h3>
+          <button class="btn btn-secondary btn-sm" id="reprocessBtn">Apply Settings</button>
+        </div>
+        <div class="page-grid" id="pageGrid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Zoom Preview Modal -->
+  <div class="modal-backdrop" id="previewModal">
+    <div class="modal wide">
+      <div class="modal-head">
+        <h3 id="previewModalTitle">Label Preview</h3>
+        <div style="display:flex;gap:0.4rem;">
+          <button class="btn btn-secondary btn-sm" id="prevModalBtn">&larr; Prev</button>
+          <button class="btn btn-secondary btn-sm" id="nextModalBtn">Next &rarr;</button>
+          <button class="btn btn-secondary btn-sm" data-close="previewModal">Close</button>
+        </div>
+      </div>
+      <div class="modal-body" style="background:var(--surface-alt);text-align:center;">
+        <canvas id="previewModalCanvas" class="preview-modal-canvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fake / Repeat Order Detection Modal -->
+  <div class="modal-backdrop" id="riskModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Repeat / Suspicious Order Check</h3>
+        <button class="btn btn-secondary btn-sm" data-close="riskModal">Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;font-size:0.84rem;color:var(--muted);">Orders matching the same customer name or address inside this batch. Toggle <strong>Hold</strong> to exclude an order from the exported PDF.</p>
+        <div class="risk-list" id="riskList"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-primary btn" data-close="riskModal">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary Modal -->
+  <div class="modal-backdrop" id="summaryModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Dispatch Summary</h3>
+        <button class="btn btn-secondary btn-sm" data-close="summaryModal">Close</button>
+      </div>
+      <div class="modal-body" id="summaryModalBody"></div>
+    </div>
+  </div>
+
+  <!-- SKU Groups Modal -->
+  <div class="modal-backdrop" id="skuGroupsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>SKU Alias Groups</h3>
+        <button class="btn btn-secondary btn-sm" data-close="skuGroupsModal">Close</button>
+      </div>
+      <div class="modal-body">
+        <p style="margin-top:0;font-size:0.83rem;color:var(--muted);">Write one group per line using <code>GROUP_NAME = SKU1, SKU2</code>. Matching SKUs will group together in sorting and dispatch summaries.</p>
+        <div class="field">
+          <textarea id="skuGroupsText" rows="6" placeholder="2FINGER_50MM = 2 FINGER 50MM LOMBA KATHI, 50mm sisha 2finger&#10;3FINGER_65MM = 3FINGER 65MM GOLKATHI, 65MM GOLKATHI 3 FIINGER"></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" data-close="skuGroupsModal">Cancel</button>
+        <button class="btn" id="saveSkuGroupsBtn">Save &amp; Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manual Crop Box Modal -->
+  <div class="modal-backdrop" id="cropModal">
+    <div class="modal wide">
+      <div class="modal-head">
+        <h3>Manual Crop Box — Draw rectangle over area to keep</h3>
+        <button class="btn btn-secondary btn-sm" data-close="cropModal">Close</button>
+      </div>
+      <div class="modal-body" style="text-align:center;background:var(--surface-alt);">
+        <div class="crop-stage" id="cropStage">
+          <canvas id="cropCanvas"></canvas>
+          <div class="crop-rect" id="cropRect"></div>
+        </div>
+        <div class="setting-sub" style="margin-top:0.5rem;">Click and drag on the page above to choose your exact crop rectangle.</div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" id="clearCropBtn">Reset Crop</button>
+        <button class="btn btn-secondary" id="applyCropOneBtn">Apply to This Page</button>
+        <button class="btn" id="applyCropAllBtn">Apply to All Pages</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About & How to Use Modal -->
+  <div class="modal-backdrop" id="aboutModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>About LabelForge Pro &amp; How to Use</h3>
+        <button class="btn btn-secondary btn-sm" data-close="aboutModal">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="about-hero">
+          <div>
+            <h4>LabelForge Pro</h4>
+            <p>3D Smart Shipping Label Studio · Version 2.0 (100% Offline)</p>
+          </div>
+          <div class="creator-badge">
+            <small>Built by</small>
+            <strong>Dharmadas Mandal</strong>
+            <span style="font-size:0.75rem;opacity:0.86;">MONDAL__STORE</span>
+          </div>
+        </div>
+
+        <div class="about-grid">
+          <div class="about-step">
+            <strong>1. Marketplace select koro</strong>
+            <p>Upore theke <b>Meesho</b>, <b>Flipkart</b>, <b>Amazon</b>, <b>Snapdeal</b>, <b>AJIO Match</b>, ba PDF tools (<b>Merge</b> / <b>Rearrange</b> / <b>Manual Crop</b>) choose koro.</p>
+          </div>
+          <div class="about-step">
+            <strong>2. PDF upload / drag-drop koro</strong>
+            <p>Ekta ba ekshathe onek PDF file drop koro. Auto-crop hoye <b>Tax Invoice Total</b> porjonto exact thakbe, sudhu disclaimer &amp; faka jayga cut hobe.</p>
+          </div>
+          <div class="about-step">
+            <strong>3. Big SKU, QR &amp; Sorting set koro</strong>
+            <p>Left sidebar theke <b>Caption size (100%–350%)</b>, <b>Size / QT / Color / Time</b>, <b>Top Message</b>, <b>Page No.</b>, <b>Store QR card</b> ar <b>Courier/SKU Sort</b> set koro.</p>
+          </div>
+          <div class="about-step">
+            <strong>4. Preview, Reorder &amp; Print/Download</strong>
+            <p>Card drag kore order bodlao, thumbnail click kore zoom koro, Repeat COD alerts check koro, tarpor <b>Download PDF</b> ba <b>Print</b> e click koro.</p>
+          </div>
+        </div>
+
+        <div class="run-methods">
+          <strong>Run korar 4-ta easy option:</strong>
+          <ul>
+            <li><b>Recommended (Windows):</b> <code>Launch_LabelForge_Pro.bat</code> double-click koro — auto local server chalabe (fast speed + Web Worker).</li>
+            <li><b>Direct open:</b> <code>index.html</code> file-ta Chrome/Edge-e double-click kore direct khulo (kono install lagbe na).</li>
+            <li><b>VS Code:</b> Folder open kore <i>Live Server</i> extension diye run koro.</li>
+            <li><b>Online (Free):</b> Folder-ta GitHub Pages ba Netlify-te upload korle phone ar PC shob jayga theke use korte parbe.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" data-close="aboutModal">Got it!</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- Local Offline Libraries -->
+  <script src="vendor/pdf-lib.min.js"></script>
+  <script src="vendor/pdf.min.js"></script>
+  <script src="vendor/qrcode.js"></script>
+
+  <!-- App Modules -->
+  <script src="js/detect.js"></script>
+  <script src="js/caption.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/grid.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
