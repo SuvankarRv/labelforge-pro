@@ -62,8 +62,8 @@ window.LCPCaption = (() => {
     const wantAny = opts.capSku || opts.capSize || opts.capQty || opts.capColor || opts.capTime;
     if (!wantAny) return null;
 
-    // Scale relative to Meesho's 11pt SKU text (default 300% -> 33pt!)
-    const widthFactor = Math.min(1, boxWidth / 540);
+    // Scale relative to Meesho's 11pt SKU text (default 300% -> 33pt on A4/Meesho, bolder on narrow 4x6 labels)
+    const widthFactor = Math.min(1, boxWidth / 460);
     const scale = (opts.captionPct / 100);
     const targetSkuSize = Math.max(11, Math.min(40, 11 * scale * widthFactor));
     const metaTarget = Math.max(9.5, Math.min(22, (9 + scale * 4) * widthFactor));

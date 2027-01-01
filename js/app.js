@@ -64,6 +64,8 @@
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('labelcroppro_studio_settings_v1') || '{}');
       const merged = { ...DEFAULT_OPTS, ...saved };
       if (merged.storeName === 'MONDAL__STORE') merged.storeName = 'Your Store';
+      const pct = Number(merged.captionPct);
+      merged.captionPct = Number.isFinite(pct) && pct >= 100 && pct <= 350 ? pct : DEFAULT_OPTS.captionPct;
       merged.messageIcon = '';
       return merged;
     } catch {
@@ -367,7 +369,13 @@
 
       updateStatsAndButtons();
       setProgress(null);
-      setStatus(`Ready! ${records.length} page(s) · ${opts.keepInvoice ? 'Tax Invoice kept' : 'Label only'} · ${opts.captionPct}% bold SKU · Output: ${opts.pageSize}.`);
+      const plainTool = ['merge', 'rearrange', 'crop'].includes(opts.toolMode);
+      const capStatus = plainTool
+        ? 'Caption table off in plain PDF tool'
+        : (!opts.showCaption || (!opts.capSku && !opts.capSize && !opts.capQty && !opts.capColor && !opts.capTime))
+          ? 'Caption table OFF (turn on in Settings)'
+          : `${opts.captionPct}% bold SKU`;
+      setStatus(`Ready! ${records.length} page(s) · ${opts.keepInvoice ? 'Tax Invoice kept' : 'Label only'} · ${capStatus} · Output: ${opts.pageSize}.`);
     } catch (err) {
       console.error(err);
       setProgress(null);

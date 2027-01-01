@@ -124,23 +124,36 @@ window.LCPDetect = (() => {
     return m ? m[1].toUpperCase() : '';
   }
 
+  function findHeadingItem(items, re) {
+    const direct = items.find(it => re.test(it.str));
+    if (direct) return direct;
+    const lines = groupItemsIntoLines(items, 4);
+    for (const l of lines) {
+      const text = l.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      if (re.test(text)) {
+        return { str: text, x: l.items[0].x, y: l.y };
+      }
+    }
+    return null;
+  }
+
   /* ---------- MEESHO ---------- */
   function extractMeeshoProducts(items, taxItem) {
-    const pdItem = items.find(it => /^Product\s+Details$/i.test(it.str));
+    const pdItem = findHeadingItem(items, /Product\s+Details/i);
     if (!pdItem) return null;
 
     const top = pdItem.y - 4;
-    const bottom = taxItem ? taxItem.y + 12 : pdItem.y - 45;
+    const bottom = taxItem ? taxItem.y + 12 : Math.max(0, pdItem.y - 90);
     const inBand = items.filter(it => it.y < top && it.y > bottom);
-    const skuHdr = inBand.find(it => /^SKU$/i.test(it.str));
+    const skuHdr = inBand.find(it => /^SKU(?:\s*(?:ID|Code))?$/i.test(it.str));
     if (!skuHdr) return null;
 
     const headerY = skuHdr.y;
     const hdrRow = inBand.filter(it => Math.abs(it.y - headerY) <= 4);
     const findHdr = re => hdrRow.find(it => re.test(it.str));
     const sizeHdr = findHdr(/^Size$/i);
-    const qtyHdr = findHdr(/^Qty$/i);
-    const colorHdr = findHdr(/^Color$/i);
+    const qtyHdr = findHdr(/^(Qty|QTY|QT|Quantity)\.?$/i);
+    const colorHdr = findHdr(/^Colou?r$/i);
     const orderHdr = findHdr(/^Order\s*No\.?$/i);
 
     const cols = [
@@ -325,8 +338,8 @@ window.LCPDetect = (() => {
   /* ---------- MARKETPLACE DETECTORS ---------- */
   function detectMeesho(items, width, height) {
     const joined = items.map(i => i.str).join(' ');
-    const pdItem = items.find(it => /^Product\s+Details$/i.test(it.str));
-    const taxItem = items.find(it => /^TAX\s+INVOICE$/i.test(it.str));
+    const pdItem = findHeadingItem(items, /Product\s+Details/i);
+    const taxItem = findHeadingItem(items, /TAX\s+INVOICE/i);
     if (!pdItem && !(taxItem && /Original\s+For\s+Recipient|If\s+undelivered,\s*return\s+to|Meesho/i.test(joined))) {
       return null;
     }
